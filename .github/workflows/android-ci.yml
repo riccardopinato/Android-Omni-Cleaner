@@ -15,15 +15,9 @@ on:
     branches:
       - main
   workflow_dispatch:
-    inputs:
-      publish_development_apk:
-        description: Explicitly upload a debug prerelease APK (NEVER a signed production release)
-        required: false
-        default: false
-        type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   OMNI_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -158,37 +152,3 @@ jobs:
       - name: Full main/manual verification
         if: steps.scope.outputs.heavy_required == 'true' && github.event_name != 'pull_request' && github.ref != 'refs/heads/feature/omni-scan-engine-2-0-20261117'
         run: ./gradlew lintDebug lintRelease testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --stacktrace
-
-      - name: Publish exact-head development APK
-        # No unsolicited APK uploads during PR validation or main pushes.
-        # Manual-only, separate from immutable signed M6 release certification.
-        # M6 is explicitly deferred for the fail-closed integration PR.
-        # Compiling debug/androidTest as CI evidence remains allowed.
-        if: steps.scope.outputs.heavy_required == 'true' && github.event_name == 'workflow_dispatch' && inputs.publish_development_apk == true
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -Eeuo pipefail
-          SRC="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$SRC"
-          SHORT_SHA="${OMNI_SOURCE_SHA:0:12}"
-          TAG="fast-apk-$SHORT_SHA"
-          APK="Android-Omni-Cleaner-$SHORT_SHA-debug.apk"
-          SUM="$APK.sha256"
-          cp "$SRC" "$RUNNER_TEMP/$APK"
-          sha256sum "$RUNNER_TEMP/$APK" | sed "s#  .*/#  #" > "$RUNNER_TEMP/$SUM"
-          NOTES="$RUNNER_TEMP/notes.md"
-          {
-            echo "# Android Omni Cleaner — development APK"
-            echo
-            echo "- Source SHA: $OMNI_SOURCE_SHA"
-            echo "- Variant: debug"
-            echo "- Automatic PR verification: unit tests + debug APK + androidTest APK compilation"
-            echo "- AppLab / Store certification: deferred"
-          } > "$NOTES"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$RUNNER_TEMP/$APK" "$RUNNER_TEMP/$SUM" --clobber --repo "$GITHUB_REPOSITORY"
-          else
-            gh release create "$TAG" "$RUNNER_TEMP/$APK" "$RUNNER_TEMP/$SUM"               --repo "$GITHUB_REPOSITORY" --target "$OMNI_SOURCE_SHA"               --title "Development APK · $SHORT_SHA" --notes-file "$NOTES" --prerelease
-          fi
