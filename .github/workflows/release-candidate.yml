@@ -157,7 +157,7 @@ jobs:
           test -x "$AAPT"
           BADGING="$("$AAPT" dump badging "$APK")"
           PACKAGE_LINE="$(printf '%s\n' "$BADGING" | grep -m1 "^package: " || true)"
-          APK_PACKAGE="$(printf '%s\n' "$PACKAGE_LINE" | sed -n "s/.*name='\\([^']*\\)'.*/\\1/p")"
+          APK_PACKAGE="$(printf '%s\n' "$PACKAGE_LINE" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p")"
           APK_VERSION_CODE="$(printf '%s\n' "$PACKAGE_LINE" | sed -n "s/.*versionCode='\\([0-9][0-9]*\\)'.*/\\1/p")"
           APK_VERSION_NAME="$(printf '%s\n' "$PACKAGE_LINE" | sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p")"
           if [ "$APK_PACKAGE" != "com.riccardopinato.omnicleaner" ] ||
