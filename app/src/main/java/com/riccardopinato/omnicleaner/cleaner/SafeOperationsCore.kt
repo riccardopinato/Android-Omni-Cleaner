@@ -45,9 +45,25 @@ class SafeOperationsJournal(private val directory: File) {
             record.detail,
         ).joinToString("\u001f")
 
+    /**
+     * Android exposes app-private directories through legitimate OS aliases
+     * (for example /data/user/0 versus /data/data). Comparing the entire
+     * canonical and absolute path rejects those directories on real devices.
+     *
+     * Instead compare the final component against its canonical parent:
+     * system-provided parent aliases remain valid, while a symlink placed
+     * at the journal directory or record itself is rejected.
+     */
+    private fun isOrdinaryLeaf(file: File): Boolean = runCatching {
+        val absolute = file.absoluteFile
+        val parent = absolute.parentFile?.canonicalFile ?: return@runCatching false
+        file.canonicalFile == File(parent, absolute.name).absoluteFile
+    }.getOrDefault(false)
+
     private fun durableWrite(record: SafeOperationRecord): Boolean {
-        if ((!directory.isDirectory && !directory.mkdirs()) ||
-            directory.canonicalFile != directory.absoluteFile
+        if (!isOrdinaryLeaf(directory) ||
+            (!directory.isDirectory && !directory.mkdirs()) ||
+            !isOrdinaryLeaf(directory)
         ) return false
         val destination = File(directory, "${record.id}-${record.sequence}.record")
         if (destination.exists()) return false
@@ -79,7 +95,7 @@ class SafeOperationsJournal(private val directory: File) {
     }
 
     private fun decode(file: File): SafeOperationRecord? = runCatching {
-        if (!file.isFile || file.canonicalFile != file.absoluteFile ||
+        if (!file.isFile || !isOrdinaryLeaf(file) ||
             !file.name.endsWith(".record")
         ) return@runCatching null
         val p = Properties().also { prop ->
@@ -108,7 +124,7 @@ class SafeOperationsJournal(private val directory: File) {
      */
     fun integrityHealthy(): Boolean {
         if (!directory.exists()) return true
-        if (!directory.isDirectory || directory.canonicalFile != directory.absoluteFile) return false
+        if (!directory.isDirectory || !isOrdinaryLeaf(directory)) return false
         val files = directory.listFiles() ?: return false
         return files.all { file ->
             file.isFile && file.name.endsWith(".record") && decode(file) != null
