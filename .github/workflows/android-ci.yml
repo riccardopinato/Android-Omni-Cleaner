@@ -38,19 +38,41 @@ jobs:
           ref: ${{ env.OMNI_SOURCE_SHA }}
           persist-credentials: false
 
+      - name: Classify exact-head PR scope (fail closed)
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 .github/scripts/classify-omni-ci-scope.py --self-test
+          python3 .github/scripts/classify-omni-ci-scope.py
+
+      - name: Document scoped test exemption
+        if: steps.scope.outputs.heavy_required == 'false'
+        shell: bash
+        run: |
+          {
+            echo "## Scope-gated CI: documentation-only source"
+            echo "Exact source SHA: $OMNI_SOURCE_SHA"
+            echo "Reason: ${{ steps.scope.outputs.reason }}"
+            echo "Static and destructive policy checks were run; Gradle/build/emulator QA was not executed."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Set up JDK 17
+        if: steps.scope.outputs.heavy_required == 'true'
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle
+        if: steps.scope.outputs.heavy_required == 'true'
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6
         with:
           cache-provider: basic
           add-job-summary: on-failure
 
       - name: Verify Gradle wrapper
+        if: steps.scope.outputs.heavy_required == 'true'
         run: ./gradlew --version
 
       - name: Verify locale resource parity
@@ -105,7 +127,7 @@ jobs:
           }
 
       - name: Verify feature source, release code and instrumentation APK
-        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/feature/omni-scan-engine-2-0-20261117'
+        if: steps.scope.outputs.heavy_required == 'true' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/feature/omni-scan-engine-2-0-20261117')
         run: ./gradlew lintDebug lintRelease testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --stacktrace
 
       - name: Show exact failing JVM assertions
@@ -128,13 +150,13 @@ jobs:
           PY
 
       - name: Full main/manual verification
-        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/feature/omni-scan-engine-2-0-20261117'
+        if: steps.scope.outputs.heavy_required == 'true' && github.event_name != 'pull_request' && github.ref != 'refs/heads/feature/omni-scan-engine-2-0-20261117'
         run: ./gradlew lintDebug lintRelease testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --stacktrace
 
       - name: Publish exact-head development APK
         # M6 is explicitly deferred for the fail-closed integration PR.
         # Compiling debug/androidTest as CI evidence remains allowed.
-        if: ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref != 'integration/omni-v11-colors-gallery-qa-20261121') || (github.event_name == 'push' && (github.ref == 'refs/heads/audit/omni-safety-ux-360-20261115' || github.ref == 'refs/heads/feature/omni-storage-intelligence-v1-20261116' || github.ref == 'refs/heads/feature/omni-gallery-pro-v1-20261116' || github.ref == 'refs/heads/feature/omni-qa-gallery-review-v1-20261116' || github.ref == 'refs/heads/feature/omni-scan-engine-2-0-20261117')))
+        if: steps.scope.outputs.heavy_required == 'true' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref != 'integration/omni-v11-colors-gallery-qa-20261121') || (github.event_name == 'push' && (github.ref == 'refs/heads/audit/omni-safety-ux-360-20261115' || github.ref == 'refs/heads/feature/omni-storage-intelligence-v1-20261116' || github.ref == 'refs/heads/feature/omni-gallery-pro-v1-20261116' || github.ref == 'refs/heads/feature/omni-qa-gallery-review-v1-20261116' || github.ref == 'refs/heads/feature/omni-scan-engine-2-0-20261117')))
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
