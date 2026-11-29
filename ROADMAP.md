@@ -1,5 +1,29 @@
 # Android Omni Cleaner — Recovery & Product Roadmap
 
+## Stato operativo corrente — riconciliazione 29/11/2026
+
+**Questa roadmap contiene anche milestone STORICHE.** La navigazione a cinque tab,
+la versione RC1, gli APK di recovery e le evidenze fisiche dei vecchi step non
+descrivono automaticamente il `main` attuale.
+
+- Baseline di confronto: `main@57b0acc5d9daf554a7990957f8b03c8a4769ac19`, dopo il merge #77 (M0–M5, fail-closed synthetic CI) e #86 (evidenze RC1/RC2).
+- Interfaccia corrente: **Home unica Color Bento Soft Pastel**, funzioni in schermate dedicate, griglia modificabile, senza barra a cinque tab; colori distribuiti per posizione, non assegnati rigidamente a una funzione.
+- SQLite R1, controllo visivo della Galleria e test sintetici di sicurezza sono già incorporati in `main`; nessuna reimportazione delle vecchie PR #39/#49/#41/#76.
+- #85: miglioramenti visuali secondari su ramo separato, CI/emulatori PASS sul suo head, **approvazione visiva del proprietario non ancora verificata**, quindi nessun merge automatico.
+- #87: ottimizzazione fail-closed della CI per sole PR documentali, da valutare su exact-head e non assumere attiva finché non è integrata.
+- Release sorgente: `1.0.0-rc2` / versionCode `15`; la firma storica RC1 non certifica un APK/AAB dell'attuale `main`.
+- **M6 è ancora da effettuare**: build firmata dello stesso commit congelato, digest e fingerprint, test reali OEM di Safe Trash/MediaStore/SAF, installazione/aggiornamento senza perdita dati, Play Billing/AdMob/UMP/Store. Nessun APK firmato o Store-ready inferito dalla CI.
+
+### Sequenza di lavoro e parallelismo autorizzato
+
+1. **Corsia estetica:** terminare revisione #85, raccogliere screenshot e accettazione esplicita, poi integrare solo se approvata; successivamente cicli interattivi `1/5–5/5` con una PR per blocco approvato secondo il Master v27 corrente.
+2. **Corsia affidabilità/CI:** verificare e integrare #87 solo dopo classificatore con fallback FULL sui file di codice, gate statici permanenti e CI exact-head; preservare test M0–M5 e matrice Android multi-API.
+3. **Corsia release-doc/provider:** verificare che Product Bible, baseline, permessi e disclosure non promettano pulizia irreversibile non implementata; preparare le checklist Play, certificato, provider senza generare chiavi o valori fittizi.
+4. **Gate di convergenza:** un solo SHA di freeze dopo i merge approvati → CI post-merge → build release firmata / stessa identità artifact → test fisici e Play Internal Testing → certificazione finale. Vietato trasferire i PASS di un APK storico a un build diverso.
+
+Le quattro corsie possono avanzare parallelamente se modificano file e contratti distinti; il gate M6 su artefatto immutabile è necessariamente sequenziale.
+
+
 Factory baseline: `03406ef5e511dfc580b67967c67a11ab58e20141` (Master v26.3 / Golden Index v15)
 
 ## MAXI STEP 0 — Forensic Recovery
