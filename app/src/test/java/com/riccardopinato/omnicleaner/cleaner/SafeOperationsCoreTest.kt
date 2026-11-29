@@ -34,6 +34,36 @@ class SafeOperationsCoreTest {
     }
 
     @Test
+    fun legitimateParentAliasWorksButJournalLeafSymlinkCannotBeTrusted() {
+        val root = createTempDirectory("omni-os-alias-").toFile()
+        try {
+            val actualFiles = root.resolve("actual-files").apply { mkdirs() }
+            val osAlias = root.resolve("system-alias")
+            java.nio.file.Files.createSymbolicLink(osAlias.toPath(), actualFiles.toPath())
+
+            // Simulates Android's /data/user/0 -> /data/data alias: it must
+            // not stop a legitimate durable journal from being created.
+            val journalDir = osAlias.resolve("journal")
+            val journal = SafeOperationsJournal(journalDir)
+            val operation = requireNotNull(journal.begin("LOCAL_SAFE_TRASH", sampleSha))
+            assertEquals(operation, SafeOperationsJournal(journalDir).latest(operation.id))
+
+            // A symlink at the journal directory itself is untrusted, even
+            // when its canonical destination contains valid records.
+            val leafAlias = root.resolve("untrusted-journal-link")
+            java.nio.file.Files.createSymbolicLink(
+                leafAlias.toPath(), actualFiles.resolve("journal").toPath(),
+            )
+            val redirected = SafeOperationsJournal(leafAlias)
+            assertFalse(redirected.integrityHealthy())
+            assertNull(redirected.begin("LOCAL_SAFE_TRASH", sampleSha))
+            assertTrue(SafeOperationsJournal(journalDir).integrityHealthy())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun corruptedOrInterruptedJournalBlocksAnyNewMutation() {
         val root = createTempDirectory("omni-corrupt-journal-").toFile()
         try {
