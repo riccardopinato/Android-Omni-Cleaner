@@ -75,6 +75,9 @@ jobs:
         if: steps.scope.outputs.heavy_required == 'true'
         run: ./gradlew --version
 
+      - name: Verify manual-only APK publication policy
+        run: python3 .github/scripts/check-omni-manual-apk-policy.py
+
       - name: Verify locale resource parity
         run: python3 .github/scripts/check-locales.py
 
