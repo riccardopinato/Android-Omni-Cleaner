@@ -2,6 +2,9 @@
 
 # Android Omni Cleaner — v1.0 RC1 Release Freeze
 
+> **Stato riletto il 29/11/2026:** il freeze qui sotto protegge la **RC1 storica** `1.0.0-rc1`/14. Esistono evidenze di un APK/AAB RC1 firmati, archiviate in `RELEASE_EVIDENCE_RC1.md`, ma **non** equivalgono a firma o certificazione della linea corrente `1.0.0-rc2`/15. L'attuale `main` è la base v1.1 di sviluppo, NON uno Store candidate certificato. Riutilizzare la firma permanente esistente dopo verifica di backup/fingerprint; mai crearne una nuova senza autorizzazione. La pubblicazione e i test OEM rimangono M6.
+
+
 Status: **SOURCE FREEZE ACTIVE / SIGNED ARTIFACT PENDING**
 
 Release candidate:

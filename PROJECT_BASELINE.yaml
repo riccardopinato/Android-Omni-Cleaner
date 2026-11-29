@@ -1,3 +1,23 @@
+# Reconciliation snapshot, NOT a dynamic pointer to the mutable main branch.
+# Historical recovery/factory fields below are retained for provenance.
+current_development_reconciliation:
+  observed_at: "2026-11-29"
+  observed_main_sha: "57b0acc5d9daf554a7990957f8b03c8a4769ac19"
+  canonical_track: v1_1_development_not_store_ready
+  ui_shell: single_home_color_bento_soft_pastel
+  legacy_bottom_tabs_are_current: false
+  color_assignment: positional_soft_pastel_not_legacy_semantic
+  source_release_version_name: "1.0.0-rc2"
+  source_release_version_code: 15
+  historical_signed_rc1_source_sha: "a753baa8ad0b647be747050ac7e2f6d1fde85465"
+  m0_m5: source_ci_emulator_pass_on_merged_pr77
+  m6: blocked_pending_same_artifact_physical_provider_and_play
+  source_signing_status: historical_rc1_only_current_rc2_not_verified
+  main_reconciliation_prs_merged: [77, 86]
+  open_visual_pr: 85
+  proposed_ci_optimization_pr: 87
+  no_automatic_release_or_store_upload: true
+
 project:
   repository: riccardopinato/Android-Omni-Cleaner
   status: V1_1_APPROVED_APK_CANONICAL_DEVELOPMENT_NOT_STORE_READY
