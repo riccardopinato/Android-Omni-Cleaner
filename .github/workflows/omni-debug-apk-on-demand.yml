@@ -1,0 +1,94 @@
+name: Omni Cleaner — on-demand debug APK (not production M6)
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Immutable 40-character source commit SHA to build
+        required: true
+        type: string
+
+# Only this explicitly invoked release-artifact job may write GitHub releases.
+# Ordinary Android CI and visual acceptance workflows remain contents:read.
+permissions:
+  contents: write
+
+concurrency:
+  group: omni-manual-debug-apk-${{ inputs.source_sha }}
+  cancel-in-progress: false
+
+jobs:
+  debug-artifact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      OMNI_SOURCE_SHA: ${{ inputs.source_sha }}
+    steps:
+      - name: Validate immutable source input
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          [[ "$OMNI_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "::error::Specify one exact 40-character lowercase commit SHA"
+            exit 1
+          }
+
+      - name: Checkout exact source commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.OMNI_SOURCE_SHA }}
+          persist-credentials: false
+
+      - name: Verify source identity and safe workflow intent
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(git rev-parse HEAD)" = "$OMNI_SOURCE_SHA"
+          test -f app/build.gradle.kts
+          # Never publish a version/variant different from the one tested.
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle cache
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6
+        with:
+          cache-provider: basic
+
+      - name: Test and build exact debug APK
+        run: ./gradlew testDebugUnitTest assembleDebug --stacktrace
+
+      - name: Publish SHA-bound debug prerelease with digest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          SRC="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$SRC"
+          SHORT_SHA="${OMNI_SOURCE_SHA:0:12}"
+          TAG="fast-apk-$SHORT_SHA"
+          APK="Android-Omni-Cleaner-$SHORT_SHA-debug.apk"
+          SUM="$APK.sha256"
+          cp "$SRC" "$RUNNER_TEMP/$APK"
+          cd "$RUNNER_TEMP"
+          sha256sum "$APK" > "$SUM"
+          {
+            echo "# Omni Cleaner — explicitly requested DEVELOPMENT APK"
+            echo "- Exact source SHA: $OMNI_SOURCE_SHA"
+            echo "- Variant: debug; applicationId suffix .debug"
+            echo "- JVM tests passed at this source in this workflow"
+            echo "- NOT signed with the production key"
+            echo "- NOT M6, NOT device/OEM verification, NOT Play release"
+          } > notes.md
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" "$SUM" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$APK" "$SUM" \
+              --repo "$GITHUB_REPOSITORY" --target "$OMNI_SOURCE_SHA" \
+              --title "Debug APK (manual) · $SHORT_SHA" \
+              --notes-file notes.md --prerelease
+          fi
