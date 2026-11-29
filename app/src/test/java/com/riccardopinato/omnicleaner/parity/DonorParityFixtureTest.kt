@@ -119,7 +119,11 @@ class DonorParityFixtureTest {
             assertEquals("donor-parity".length.toLong(), payload!!.length())
             assertTrue(payload.canonicalPath.startsWith(trashRoot.canonicalPath + File.separator))
             assertTrue(manager.getTrashSize() >= payload.length())
-            assertTrue(manager.emptyTrash())
+            // Destructive purge now requires the exact entries seen during
+            // user review. The old unscoped emptyTrash() is fail-closed.
+            assertFalse(manager.emptyTrash())
+            val manifest = requireNotNull(manager.planPurge(manager.listEntries()))
+            assertTrue(manager.purgeApproved(manifest).completed)
             assertEquals(0L, manager.getTrashSize())
         } finally {
             root.deleteRecursively()
