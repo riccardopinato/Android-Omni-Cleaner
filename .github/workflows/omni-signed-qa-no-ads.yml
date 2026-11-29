@@ -103,7 +103,7 @@ jobs:
       - name: Verify locale resource parity
         run: python3 .github/scripts/check-locales.py
 
-      - name: Build signed release candidate
+      - name: Build signed ads-off QA APK
         shell: bash
         env:
           OMNI_RELEASE_STORE_FILE: ${{ runner.temp }}/omni-release.jks
@@ -170,7 +170,7 @@ jobs:
           OUT="$RUNNER_TEMP/release-candidate"
           mkdir -p "$OUT"
           cp "$APK" "$OUT/Android-Omni-Cleaner-M6-signed-QA-ads-off.apk"
-                    sha256sum "$OUT"/*.apk > "$OUT/SHA256SUMS.txt"
+          sha256sum "$OUT"/*.apk > "$OUT/SHA256SUMS.txt"
 
           {
             echo "source_sha=${GITHUB_SHA}"
@@ -185,11 +185,11 @@ jobs:
             echo "workflow_attempt=${GITHUB_RUN_ATTEMPT}"
           } > "$OUT/RELEASE_IDENTITY.txt"
 
-      - name: Upload signed APK
+      - name: Upload signed QA APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: omni-cleaner-m6-signed-qa-ads-off
-          path: ${{ runner.temp }}/release-candidate/Android-Omni-Cleaner-release.apk
+          path: ${{ runner.temp }}/release-candidate/Android-Omni-Cleaner-M6-signed-QA-ads-off.apk
           if-no-files-found: error
           retention-days: 30
 
