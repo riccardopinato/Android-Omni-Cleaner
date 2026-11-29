@@ -301,13 +301,17 @@ class SafeTrashManager private constructor(
         }
 
         val directory = File(trashDirectory, entryId)
-        val entry = readEntry(directory)
-            ?: return SafeTrashRestoreResult(SafeTrashRestoreStatus.ENTRY_NOT_FOUND)
-        val payload = File(directory, PAYLOAD_NAME)
-
+        if (!directory.exists()) {
+            return SafeTrashRestoreResult(SafeTrashRestoreStatus.ENTRY_NOT_FOUND)
+        }
+        // A present-but-corrupt entry is not "missing". Never attempt a
+        // restore or silently hide a tampered payload from the owner.
         if (!hasOnlyKnownEntryFiles(directory)) {
             return SafeTrashRestoreResult(SafeTrashRestoreStatus.PAYLOAD_INVALID)
         }
+        val entry = readEntry(directory)
+            ?: return SafeTrashRestoreResult(SafeTrashRestoreStatus.PAYLOAD_INVALID)
+        val payload = File(directory, PAYLOAD_NAME)
         if (
             !payload.isFile ||
             PathSafety.isSymlink(payload) ||
