@@ -1,8 +1,13 @@
 # MAXI STEP 10 — Store & Release Certification
 
-Status: **RC1 SOURCE FREEZE PREPARED / SIGNING + EXTERNAL GATES BLOCKED**
+Status: **HISTORICAL RC1 SIGNED EVIDENCE VERIFIED / CURRENT RC2 RELEASE NOT CERTIFIED**
 
-Current source freeze: `1.0.0-rc1` / versionCode 14.
+Current main release identity (source only): `1.0.0-rc2` / versionCode 15.
+The historical signed RC1 was `1.0.0-rc1` / versionCode 14, from source
+`a753baa8ad0b647be747050ac7e2f6d1fde85465`. That artifact is **not**
+a build of current `main`, and does not establish RC2 signing, upgrade,
+physical storage safety or Store readiness. Preserve the historical record in
+`RELEASE_EVIDENCE_RC1.md`; do not recreate artifacts from a stale release PR.
 
 This step converts a source-complete app into an artifact-bound, production
 identity that can be tested through Google Play and eventually declared Store
@@ -67,10 +72,10 @@ No debug-signing fallback exists.
 
 ## One-time user action gate — production key
 
-Before the first signed release run:
+For any new signed release candidate (RC2 or later), separately from the historical RC1:
 
-1. generate one permanent release/upload keystore on a trusted local machine;
-2. keep at least two secure copies;
+1. reuse the existing permanent release/upload signing identity; never generate a replacement key silently;
+2. verify at least two secure backups and their recoverability;
 3. store alias/passwords in a password manager;
 4. extract the public certificate SHA-256 fingerprint;
 5. create the four GitHub Secrets above;
@@ -142,6 +147,12 @@ Before final verdict:
 - Billing/provider checks complete;
 - Store declarations complete.
 
-`BLOCKED` while external provider/signing inputs are missing.
+`BLOCKED` when a current-source signed artifact, external provider evidence,
+physical-device acceptance or Store declarations are missing. Historical signing
+evidence does **not** substitute for validation of the current application.
 
-Current verdict: **BLOCKED — signing identity, Play Internal Testing, production Ads/UMP and final physical evidence not yet provisioned.**
+Current verdict: **BLOCKED — historical RC1 signing evidence is recorded, but
+there is no evidence here of a signed current-source RC2 APK/AAB, exact-artifact
+physical/OEM storage tests, Play Internal Testing, Billing, production Ads/UMP
+or completed Store declarations.** PR #72 was an evaluation-only workflow
+trigger and must **not** be merged into `main`.
