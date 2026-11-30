@@ -40,23 +40,47 @@ jobs:
           path: target
           persist-credentials: false
 
+      - name: Classify exact-head PR scope (fail closed)
+        id: scope
+        working-directory: target
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 .github/scripts/classify-omni-ci-scope.py --self-test
+          python3 .github/scripts/classify-omni-ci-scope.py
+
+      - name: Document docs-only visual QA exemption
+        if: steps.scope.outputs.heavy_required == 'false'
+        shell: bash
+        run: |
+          {
+            echo "## Visual QA not executed: documentation-only change"
+            echo "Source: ${{ env.OMNI_SOURCE_SHA }}"
+            echo "Reason: ${{ steps.scope.outputs.reason }}"
+            echo "The workflow completed its exact-head scope gate, NOT an emulator/screenshot test."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Set up JDK 17
+        if: steps.scope.outputs.heavy_required == 'true'
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Gradle cache
+        if: steps.scope.outputs.heavy_required == 'true'
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6
         with:
           cache-provider: basic
           add-job-summary: on-failure
 
       - name: Build exact-head debug APK
+        if: steps.scope.outputs.heavy_required == 'true'
         working-directory: target
         run: ./gradlew assembleDebug --stacktrace
 
       - name: Free runner disk for emulator
+        if: steps.scope.outputs.heavy_required == 'true'
         shell: bash
         run: |
           for path in "$ANDROID_HOME/ndk" "$ANDROID_HOME/cmake"; do
@@ -67,6 +91,7 @@ jobs:
       # Android screenrecord encoded only one frame from a static screen;
       # a deterministic 24s multiframe H.264 test clip is required.
       - name: Install deterministic video QA tools
+        if: steps.scope.outputs.heavy_required == 'true'
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             sudo apt-get update -qq
@@ -76,17 +101,20 @@ jobs:
           ffprobe -hide_banner -version | head -n 1
 
       - name: Install Maestro
+        if: steps.scope.outputs.heavy_required == 'true'
         run: |
           curl -fsSL https://get.maestro.mobile.dev | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
 
       - name: Enable KVM
+        if: steps.scope.outputs.heavy_required == 'true'
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
       - name: Capture five main screens
+        if: steps.scope.outputs.heavy_required == 'true'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         env:
           APK_PATH: ${{ github.workspace }}/target/app/build/outputs/apk/debug/app-debug.apk
@@ -100,7 +128,7 @@ jobs:
           script: bash "$GITHUB_WORKSPACE/target/.github/scripts/capture-omni-screenshots.sh"
 
       - name: Upload genuine PNG screenshots
-        if: always()
+        if: always() && steps.scope.outputs.heavy_required == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: omni-design-screenshots-${{ github.event.pull_request.head.sha || github.sha }}
