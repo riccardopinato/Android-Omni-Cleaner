@@ -624,6 +624,7 @@ fun RedesignedOmniCleanerApp(
                         Text(stringResource(R.string.privacy_options))
                     }
                 }
+                LegalInformationSection()
                 Spacer(Modifier.height(24.dp))
             }
         }
