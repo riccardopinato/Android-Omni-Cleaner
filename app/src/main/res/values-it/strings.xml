@@ -647,4 +647,12 @@
     <string name="bg_scan_start_blocked">Android ha impedito l\'avvio dell\'analisi in background. Riprova con l\'app aperta.</string>
     <string name="bg_scan_failed">Analisi %1$s non completata.</string>
     <string name="bg_scan_timeout">Analisi sospese per un limite di esecuzione di Android.</string>
+    <string name="legal_info_title">Privacy dei dati e assistenza</string>
+    <string name="legal_info_description">Leggi il riepilogo locale dei dati. La funzione Privacy EXIF è uno strumento fotografico distinto.</string>
+    <string name="legal_info_open">Come Omni Cleaner gestisce i dati</string>
+    <string name="legal_info_data">Analisi di memoria, galleria, duplicati ed EXIF sono locali. Deep Cleaning può richiedere facoltativamente l\'accesso a tutti i file. Safe Trash conserva copie recuperabili nella memoria condivisa, anche dopo la disinstallazione, finché ripristinate o eliminate definitivamente. La versione gratuita usa Google Mobile Ads e UMP; Premium usa Google Play Billing. I flussi degli SDK e i permessi vanno verificati sull\'AAB finale.</string>
+    <string name="legal_info_not_policy">Solo riepilogo tecnico della sorgente, non informativa legale definitiva né dichiarazione Data safety di Google Play.</string>
+    <string name="legal_support_action">Chiedi assistenza su GitHub</string>
+    <string name="legal_support_note">Le segnalazioni GitHub sono pubbliche e potrebbero richiedere un account. Non condividere file, percorsi o informazioni riservate.</string>
+    <string name="legal_info_close">Chiudi</string>
 </resources>

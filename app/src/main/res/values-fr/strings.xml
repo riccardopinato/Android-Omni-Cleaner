@@ -644,4 +644,12 @@
     <string name="bg_scan_start_blocked">Android a empêché l\'analyse en arrière-plan. Réessayez avec l\'application ouverte.</string>
     <string name="bg_scan_failed">Analyse %1$s inachevée.</string>
     <string name="bg_scan_timeout">Android a suspendu les analyses en raison d\'une limite d\'exécution.</string>
+    <string name="legal_info_title">Confidentialité et assistance</string>
+    <string name="legal_info_description">Consultez le résumé local des données. Confidentialité EXIF est un outil photo distinct.</string>
+    <string name="legal_info_open">Utilisation des données</string>
+    <string name="legal_info_data">L\'analyse du stockage, de la galerie, des doublons et des EXIF est locale. Deep Cleaning peut demander facultativement l\'accès à tous les fichiers. Safe Trash conserve des copies récupérables en stockage partagé, même après désinstallation, jusqu\'à restauration ou suppression. La version gratuite utilise Google Ads et UMP ; Premium utilise Google Play Billing. Les SDK et autorisations doivent être vérifiés sur le bundle final.</string>
+    <string name="legal_info_not_policy">Résumé technique uniquement, ni politique juridique définitive ni déclaration Data safety Google Play.</string>
+    <string name="legal_support_action">Demander de l\'aide sur GitHub</string>
+    <string name="legal_support_note">Les demandes GitHub sont publiques et peuvent nécessiter un compte. Ne partagez pas de fichiers, chemins ou données privées.</string>
+    <string name="legal_info_close">Fermer</string>
 </resources>
