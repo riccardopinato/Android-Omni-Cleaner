@@ -144,6 +144,10 @@ jobs:
         if: steps.scope.outputs.heavy_required == 'true' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/feature/omni-scan-engine-2-0-20261117')
         run: ./gradlew lintDebug lintRelease testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --stacktrace
 
+      - name: Full main/manual verification
+        if: steps.scope.outputs.heavy_required == 'true' && github.event_name != 'pull_request' && github.ref != 'refs/heads/feature/omni-scan-engine-2-0-20261117'
+        run: ./gradlew lintDebug lintRelease testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --stacktrace
+
       # Forensic QA output, never a distributable production-signed release.
       - name: Collect Phase 3 current-source unsigned manifest evidence
         if: steps.scope.outputs.heavy_required == 'true'
@@ -210,7 +214,3 @@ jobs:
               except Exception as error:
                   print(f"Could not parse {path}: {error}")
           PY
-
-      - name: Full main/manual verification
-        if: steps.scope.outputs.heavy_required == 'true' && github.event_name != 'pull_request' && github.ref != 'refs/heads/feature/omni-scan-engine-2-0-20261117'
-        run: ./gradlew lintDebug lintRelease testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --stacktrace
