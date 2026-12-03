@@ -655,4 +655,6 @@
     <string name="legal_support_action">Ask for support on GitHub</string>
     <string name="legal_support_note">GitHub Issues are public and might require sign-in. Do not post personal files, paths or sensitive information.</string>
     <string name="legal_info_close">Close</string>
+    <string name="legal_support_unavailable">No browser available</string>
+    <string name="legal_support_select_link">Select and copy this support link, then open it in a browser when available.</string>
 </resources>

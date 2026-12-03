@@ -652,4 +652,6 @@
     <string name="legal_support_action">Demander de l\'aide sur GitHub</string>
     <string name="legal_support_note">Les demandes GitHub sont publiques et peuvent nécessiter un compte. Ne partagez pas de fichiers, chemins ou données privées.</string>
     <string name="legal_info_close">Fermer</string>
+    <string name="legal_support_unavailable">Aucun navigateur disponible</string>
+    <string name="legal_support_select_link">Sélectionnez et copiez ce lien d'assistance, puis ouvrez-le dans un navigateur.</string>
 </resources>

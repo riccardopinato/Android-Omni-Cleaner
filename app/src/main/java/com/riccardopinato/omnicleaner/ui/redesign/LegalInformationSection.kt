@@ -1,5 +1,6 @@
 package com.riccardopinato.omnicleaner.ui.redesign
 
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +31,7 @@ import com.riccardopinato.omnicleaner.R
 @Composable
 internal fun LegalInformationSection() {
     var showInfo by remember { mutableStateOf(false) }
+    var showSupportFallback by remember { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -58,9 +60,8 @@ internal fun LegalInformationSection() {
             )
             OutlinedButton(
                 onClick = {
-                    uriHandler.openUri(
-                        "https://github.com/riccardopinato/Android-Omni-Cleaner/issues/new"
-                    )
+                    runCatching { uriHandler.openUri("https://github.com/riccardopinato/Android-Omni-Cleaner/issues/new") }
+                        .onFailure { showSupportFallback = true }
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -87,6 +88,23 @@ internal fun LegalInformationSection() {
             },
             confirmButton = {
                 TextButton(onClick = { showInfo = false }) {
+                    Text(stringResource(R.string.legal_info_close))
+                }
+            },
+        )
+    }
+    if (showSupportFallback) {
+        AlertDialog(
+            onDismissRequest = { showSupportFallback = false },
+            title = { Text(stringResource(R.string.legal_support_unavailable)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.legal_support_select_link))
+                    SelectionContainer { Text("https://github.com/riccardopinato/Android-Omni-Cleaner/issues/new") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSupportFallback = false }) {
                     Text(stringResource(R.string.legal_info_close))
                 }
             },

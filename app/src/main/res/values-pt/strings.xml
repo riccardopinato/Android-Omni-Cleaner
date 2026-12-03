@@ -652,4 +652,6 @@
     <string name="legal_support_action">Pedir suporte no GitHub</string>
     <string name="legal_support_note">GitHub Issues são públicos e podem exigir conta. Não compartilhe arquivos, caminhos ou dados pessoais.</string>
     <string name="legal_info_close">Fechar</string>
+    <string name="legal_support_unavailable">Nenhum navegador disponível</string>
+    <string name="legal_support_select_link">Selecione e copie o link de suporte para abri-lo depois em um navegador.</string>
 </resources>
