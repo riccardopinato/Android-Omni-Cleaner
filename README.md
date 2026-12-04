@@ -201,3 +201,7 @@ See `RELEASE_SIGNING.md` and `STEP10_STORE_RELEASE_CERTIFICATION.md`.
 ## Template Notion — ricerca
 
 [Apri il catalogo dei template](docs/TEMPLATE_NOTION/README.md): proposte future compatibili con Android Omni Cleaner; non sono contenuti Notion importati.
+
+## Factory Release Kit v1
+
+[Manifest e gate della pubblicazione](release-kit/README.md) (inventario e controllo CI, non certificazione Store).

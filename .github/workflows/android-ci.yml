@@ -38,6 +38,17 @@ jobs:
           ref: ${{ env.OMNI_SOURCE_SHA }}
           persist-credentials: false
 
+      - name: Checkout SHA-pinned Factory Release Kit validator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: riccardopinato/App-Factory-Core
+          ref: b2ccbf651e27dcd27055e1bde00853df1e972a10
+          path: .factory-release-kit
+          persist-credentials: false
+
+      - name: Check release manifest structure (not Play certification)
+        run: python3 .factory-release-kit/release-kit/v1/check_manifest.py release-kit/manifest.json
+
       - name: Classify exact-head PR scope (fail closed)
         id: scope
         env:
@@ -133,6 +144,58 @@ jobs:
         if: steps.scope.outputs.heavy_required == 'true' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/feature/omni-scan-engine-2-0-20261117')
         run: ./gradlew lintDebug lintRelease testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --stacktrace
 
+      - name: Full main/manual verification
+        if: steps.scope.outputs.heavy_required == 'true' && github.event_name != 'pull_request' && github.ref != 'refs/heads/feature/omni-scan-engine-2-0-20261117'
+        run: ./gradlew lintDebug lintRelease testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --stacktrace
+
+      # Forensic QA output, never a distributable production-signed release.
+      - name: Collect Phase 3 current-source unsigned manifest evidence
+        if: steps.scope.outputs.heavy_required == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/omni-phase3-unsigned"
+          mkdir -p "$OUT"
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          AAB="$(find app/build/outputs/bundle/release -maxdepth 1 -type f -name '*.aab' -print -quit)"
+          test -s "$APK"
+          test -s "$AAB"
+          cp "$APK" "$OUT/OmniCleaner-UNSIGNED-QA.apk"
+          cp "$AAB" "$OUT/OmniCleaner-UNSIGNED-QA.aab"
+          sha256sum "$OUT"/*.apk "$OUT"/*.aab > "$OUT/SHA256SUMS.txt"
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -n 1)"
+          test -x "$AAPT2"
+          "$AAPT2" dump permissions "$APK" > "$OUT/APK_PERMISSIONS.txt"
+          REPORT="app/build/outputs/logs/manifest-merger-release-report.txt"
+          if [ -f "$REPORT" ]; then
+            cp "$REPORT" "$OUT/MANIFEST_MERGER_RELEASE.txt"
+            MERGER_STATUS="CAPTURED"
+          else
+            echo "NOT_VERIFIED: report missing" > "$OUT/MANIFEST_MERGER_MISSING.txt"
+            MERGER_STATUS="NOT_VERIFIED"
+          fi
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon > "$OUT/GRADLE_RELEASE_RUNTIME.txt"
+          {
+            echo "source_sha=$(git rev-parse HEAD)"
+            echo "workflow_sha=$GITHUB_SHA"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "variant=release-unsigned-QA-ads-not-production"
+            echo "signing=NOT_VERIFIED"
+            echo "merger_report=$MERGER_STATUS"
+            echo "data_safety=NOT_VERIFIED"
+            echo "store_ready=NOT_VERIFIED"
+          } > "$OUT/PROVENANCE.txt"
+
+      - name: Upload Phase 3 QA evidence (not distributable)
+        if: steps.scope.outputs.heavy_required == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OmniCleaner-phase3-qa-${{ env.OMNI_SOURCE_SHA }}
+          path: ${{ runner.temp }}/omni-phase3-unsigned/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Show exact failing JVM assertions
         if: failure()
         shell: bash
@@ -151,7 +214,3 @@ jobs:
               except Exception as error:
                   print(f"Could not parse {path}: {error}")
           PY
-
-      - name: Full main/manual verification
-        if: steps.scope.outputs.heavy_required == 'true' && github.event_name != 'pull_request' && github.ref != 'refs/heads/feature/omni-scan-engine-2-0-20261117'
-        run: ./gradlew lintDebug lintRelease testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --stacktrace
