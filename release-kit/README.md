@@ -28,3 +28,7 @@ Nessuna dichiarazione giuridica, runtime o Store è certificata dal solo manifes
 AppLab, test Android/Flutter, QA su dispositivi fisici, Play Store e policy legali rimangono prove separate.
 
 App main prima dell'adozione: `f8e404940e2e9f7ac9bb271d9cc487d8df7ec8f1`; non usare questo SHA come firma, artifact o validazione runtime.
+
+## Checklist Play per i permessi a rischio e Ads (9 dicembre 2026)
+
+[Handoff tecnico permessi / FGS / UMP / Billing](../docs/PLAY_PERMISSIONS_AND_ADS_HANDOFF_2026-12-09.md). Preparazione basata sul sorgente, non permessi Play approvati o prove physical.
