@@ -201,7 +201,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK="app/build/outputs/apk/release/app-release.apk"
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
           test -s "$APK"
           mkdir -p build/p2-dex-evidence
           python3 .factory-p2-dex/release-kit/v1/product-quality-2027/inspect_artifact.py "$APK" --kind app > build/p2-dex-evidence/dex-report.json
