@@ -59,10 +59,14 @@ internal fun OmniPremiumWaveBackground(
             .drawWithCache {
                 val w = size.width
                 val h = size.height
+                // The approved Home keeps its branded wave; secondary tool
+                // screens use a restrained surface so file review and consent
+                // remain the visual focus. This does not alter any data flow.
                 val background = Brush.verticalGradient(
-                    if (dark) listOf(Color(0xFF0A112C), Color(0xFF0A1025))
+                    if (showBottomWave && dark) listOf(Color(0xFF0A112C), Color(0xFF0A1025))
                     else if (showBottomWave) listOf(Color(0xFFEAF2FF), Color(0xFFF8FAFF))
-                    else listOf(Color(0xFFF1F6FF), Color(0xFFFBFCFF)),
+                    else if (dark) listOf(Color(0xFF111B31), Color(0xFF0A1025))
+                    else listOf(Color(0xFFEAF1FA), Color(0xFFF7F9FD), Color(0xFFFBFCFF)),
                 )
                 val top = Path().apply {
                     moveTo(0f, 0f)
@@ -93,8 +97,10 @@ internal fun OmniPremiumWaveBackground(
                 )
                 onDrawBehind {
                     drawRect(brush = background)
-                    drawPath(path = top, brush = topPaint)
-                    if (showBottomWave) drawPath(path = bottom, brush = bottomPaint)
+                    if (showBottomWave) {
+                        drawPath(path = top, brush = topPaint)
+                        drawPath(path = bottom, brush = bottomPaint)
+                    }
                 }
             },
     )
