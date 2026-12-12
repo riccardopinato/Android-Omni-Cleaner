@@ -187,6 +187,50 @@ jobs:
             echo "store_ready=NOT_VERIFIED"
           } > "$OUT/PROVENANCE.txt"
 
+      - name: Checkout pinned Factory DEX inspector (read-only)
+        if: steps.scope.outputs.heavy_required == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: riccardopinato/App-Factory-Core
+          ref: 0e05783c15be1537b01661ffe9474075190777fc
+          path: .factory-p2-dex
+          persist-credentials: false
+
+      - name: Capture internal APK DEX and checksum (no Play authority)
+        if: steps.scope.outputs.heavy_required == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          test -s "$APK"
+          mkdir -p build/p2-dex-evidence
+          python3 .factory-p2-dex/release-kit/v1/product-quality-2027/inspect_artifact.py "$APK" --kind app > build/p2-dex-evidence/dex-report.json
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          path = Path("build/p2-dex-evidence/dex-report.json")
+          report = json.loads(path.read_text(encoding="utf-8"))
+          assert report["authority"] == "SOURCE_ONLY_ESTIMATE_NOT_PLAY_VERIFIED"
+          assert report["compliance_status"] == "NOT_VERIFIED"
+          assert len(report["artifact_sha256"]) == 64
+          report["source_sha"] = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          report["workflow_sha"] = os.environ["GITHUB_SHA"]
+          report["artifact_scope"] = "INTERNAL_UNSIGNED_QA_APK"
+          report["store_ready"] = False
+          path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+          print("P2_LOCAL_DEX_BYTES", report["source_sha"], report["dex_uncompressed_bytes_local"])
+          PY
+
+      - name: Upload internal P2 DEX evidence (not a Store compliance report)
+        if: steps.scope.outputs.heavy_required == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: OmniCleaner-P2-DEX-source-only-${{ github.sha }}
+          path: build/p2-dex-evidence/dex-report.json
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload Phase 3 QA evidence (not distributable)
         if: steps.scope.outputs.heavy_required == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
