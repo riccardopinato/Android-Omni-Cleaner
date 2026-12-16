@@ -47,9 +47,15 @@ jobs:
             sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ffmpeg
           fi
           mkdir -p app/src/androidTest/assets
-          ffmpeg -hide_banner -loglevel error -nostdin -f lavfi -i 'testsrc2=size=640x360:rate=15' -t 6 -an -c:v libx264 -preset ultrafast -pix_fmt yuv420p -movflags +faststart -y app/src/androidTest/assets/omni-native-playback.mp4
-          codec="$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 app/src/androidTest/assets/omni-native-playback.mp4)"
-          test "$codec" = h264
+          generate_clip() {
+            local mark="$1" output="app/src/androidTest/assets/$2"
+            ffmpeg -hide_banner -loglevel error -nostdin -f lavfi -i 'testsrc2=size=640x360:rate=15' \
+              -vf "drawbox=x=284:y=144:w=72:h=72:color=${mark}:t=fill" -t 15 -an -c:v libx264 -preset ultrafast -pix_fmt yuv420p -movflags +faststart -y "$output"
+            test "$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$output")" = h264
+            test "$(ffprobe -v error -select_streams v:0 -show_entries stream=nb_frames -of csv=p=0 "$output")" -eq 225
+          }
+          generate_clip magenta omni-native-playback.mp4
+          generate_clip cyan omni-native-playback-alternate.mp4
           python3 .factory-core/reference_engines/performance_qa/factory_performance_qa.py fixture --output "$RUNNER_TEMP/omni-python-qa-fixture" --files 512 --duplicate-pairs 8 --seed 19
           python3 .factory-core/reference_engines/performance_qa/factory_performance_qa.py verify --input "$RUNNER_TEMP/omni-python-qa-fixture"
           cp -R "$RUNNER_TEMP/omni-python-qa-fixture" app/src/androidTest/assets/
