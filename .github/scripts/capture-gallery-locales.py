@@ -32,7 +32,7 @@ FILTERS = {
     "images": "gallery_filter_images",
     "videos": "gallery_filter_videos",
 }
-REQUIRED = (*FILTERS.values(), "gallery_load", "action_close", "gallery_video_play", "gallery_video_pause")
+REQUIRED = (*FILTERS.values(), "gallery_load", "audit_gallery_options", "action_close", "gallery_video_play", "gallery_video_pause")
 
 
 def sh(*args, timeout=30):
@@ -77,13 +77,13 @@ def open_gallery():
             scroll(gallery), {"tapOn": gallery}]
 
 
-def open_media(kind, filename, labels, direction="DOWN"):
+def open_media(kind, filename, labels):
     choose = filter_selector(kind)
     load = {"text": exact(labels["gallery_load"])}
     carousel = {"id": "omni_gallery_carousel_open"}
     selected = {"text": r"^\s*✓\s*" + exact(labels[FILTERS[kind]]).removeprefix(r"^\s*")}
     return [
-        scroll(choose, direction), {"tapOn": choose},
+        scroll(choose), {"tapOn": choose},
         {"extendedWaitUntil": {"visible": selected, "timeout": 10000}},
         scroll(load, "UP"), {"tapOn": load},
         scroll(carousel), {"tapOn": carousel},
@@ -95,6 +95,7 @@ def open_media(kind, filename, labels, direction="DOWN"):
 def flow(case, labels):
     play = {"text": exact(labels["gallery_video_play"])}
     pause = {"text": exact(labels["gallery_video_pause"])}
+    options = {"text": exact(labels["audit_gallery_options"])}
     steps = [
         *open_gallery(),
         scroll(filter_selector("videos")),
@@ -108,7 +109,10 @@ def flow(case, labels):
         {"tapOn": {"text": exact(labels["action_close"])}},
         # Keep the already loaded Gallery session; reopening the app here races
         # restoring the persisted image filter against the new video selection.
-        *open_media("videos", VIDEO, labels, direction="UP"),
+        # Once photos have loaded, the existing Gallery Options panel hides
+        # the filters until explicitly reopened.
+        scroll(options, "UP"), {"tapOn": options},
+        *open_media("videos", VIDEO, labels),
         {"assertVisible": play},
         {"tapOn": play},
         {"extendedWaitUntil": {"visible": pause, "timeout": 60000}},
