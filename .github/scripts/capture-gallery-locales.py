@@ -62,9 +62,9 @@ def exact(text, selected=False):
     return prefix + words + r"\s*$"
 
 
-def scroll(selector, direction="DOWN"):
+def scroll(selector, direction="DOWN", center=False):
     return {"scrollUntilVisible": {"element": selector, "direction": direction,
-                                   "visibilityPercentage": 100, "timeout": 30000}}
+                                   "visibilityPercentage": 100, "timeout": 30000, "centerElement": center}}
 
 
 def filter_selector(kind):
@@ -86,7 +86,9 @@ def open_media(kind, filename, labels):
         scroll(choose), {"tapOn": choose},
         {"extendedWaitUntil": {"visible": selected, "timeout": 10000}},
         scroll(load, "UP"), {"tapOn": load},
-        scroll(carousel), {"tapOn": carousel},
+        # The accessibility tree can report the part intersecting the window
+        # as 100% visible; center to keep the tap above Android system gestures.
+        scroll(carousel, center=True), {"tapOn": carousel},
         {"assertVisible": {"text": exact(labels["action_close"])}},
         {"assertVisible": {"text": exact(filename)}},
     ]
