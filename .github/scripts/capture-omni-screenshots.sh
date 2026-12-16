@@ -580,6 +580,9 @@ bento_200="$(find "$OUTPUT/maestro-bento-200pct" -type f -name 24-home-360dp-200
 test -n "$bento_200" && test -s "$bento_200"
 cp "$bento_200" "$OUTPUT/24-home-360dp-200pct.png"
 
+# Reuse this same verified APK, AVD and indexed moving video. Run only
+# read-only carousel actions for the five-locale accessibility evidence.
+python3 "$GITHUB_WORKSPACE/target/.github/scripts/capture-gallery-locales.py" "$OUTPUT" "${OMNI_SOURCE_SHA:?}"
 adb shell settings put system font_scale 1.0
 adb shell wm size reset
 adb shell wm density reset

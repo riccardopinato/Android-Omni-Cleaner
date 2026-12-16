@@ -169,6 +169,7 @@ jobs:
             omni-design-screenshots/failure-screen.png
             omni-design-screenshots/failure-logcat.txt
             omni-design-screenshots/failure-window.xml
+            omni-design-screenshots/gallery-locales/**
             omni-design-screenshots/README.txt
           if-no-files-found: error
           retention-days: 30
