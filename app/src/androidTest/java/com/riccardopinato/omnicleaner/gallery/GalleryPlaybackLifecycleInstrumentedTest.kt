@@ -11,16 +11,24 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -28,6 +36,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.riccardopinato.omnicleaner.R
 import com.riccardopinato.omnicleaner.ui.theme.OmniCleanerTheme
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -139,6 +148,51 @@ class GalleryPlaybackLifecycleInstrumentedTest {
             compose.runOnIdle { visible.value = null }
             compose.waitForIdle()
             files.forEach { assertTrue("Clean only the private synthetic fixture", it.delete()) }
+        }
+    }
+
+    @Test
+    fun narrowLargeTextActionsStayReadableAndInteractive() {
+        val seeks = mutableListOf<Int>()
+        var toggles = 0
+        compose.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 1.5f)) {
+                OmniCleanerTheme(darkTheme = false) {
+                    Box(Modifier.width(360.dp)) {
+                        OmniVideoScrubControls(
+                            durationMs = 90_000,
+                            positionMs = 22_000,
+                            playing = true,
+                            onSeek = { seeks += it },
+                            onPlayPause = { toggles++ },
+                        )
+                    }
+                }
+            }
+        }
+        val actions = listOf(
+            "omni_video_seek_back" to R.string.gallery_video_back_10,
+            "omni_video_toggle_play" to R.string.gallery_video_pause,
+            "omni_video_seek_forward" to R.string.gallery_video_forward_10,
+        )
+        actions.forEach { (tag, id) ->
+            val label = compose.activity.getString(id)
+            compose.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getTextLayout ->
+                    val results = mutableListOf<TextLayoutResult>()
+                    assertTrue("Expected real text layout for $tag", getTextLayout(results))
+                    val layout = results.single()
+                    assertTrue(
+                        "$tag wrapped to ${layout.lineCount} lines at 360dp / 150% font",
+                        layout.lineCount <= 3 && !layout.hasVisualOverflow,
+                    )
+                }
+            compose.onNodeWithTag(tag).assertIsDisplayed().performClick()
+        }
+        compose.runOnIdle {
+            assertEquals(listOf(12_000, 32_000), seeks)
+            assertEquals(1, toggles)
         }
     }
 

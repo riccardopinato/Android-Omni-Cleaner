@@ -2,6 +2,7 @@ package com.riccardopinato.omnicleaner.gallery
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -95,10 +96,11 @@ internal fun OmniVideoScrubControls(
                 inactiveTrackColor = Color(0xFF667286),
             ),
         )
-        Row(
+        // Measure each action at its natural width before placing it on a row.
+        // A single Row can starve the last action at large system font sizes.
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(
                 onClick = { onSeek((position.toLong() - 10_000L).coerceAtLeast(0).toInt()) },
