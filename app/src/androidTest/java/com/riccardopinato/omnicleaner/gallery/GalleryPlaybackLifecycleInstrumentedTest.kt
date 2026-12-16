@@ -15,7 +15,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
@@ -26,7 +25,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -155,6 +153,7 @@ class GalleryPlaybackLifecycleInstrumentedTest {
     fun narrowLargeTextActionsStayReadableAndInteractive() {
         val seeks = mutableListOf<Int>()
         var toggles = 0
+        val actualLayouts = mutableMapOf<String, TextLayoutResult>()
         compose.setContent {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale = 1.5f)) {
@@ -166,6 +165,7 @@ class GalleryPlaybackLifecycleInstrumentedTest {
                             playing = true,
                             onSeek = { seeks += it },
                             onPlayPause = { toggles++ },
+                            onActionTextLayout = { actualLayouts[it.layoutInput.text.text] = it },
                         )
                     }
                 }
@@ -179,15 +179,15 @@ class GalleryPlaybackLifecycleInstrumentedTest {
         actions.forEach { (tag, id) ->
             val label = compose.activity.getString(id)
             compose.onNodeWithText(label, useUnmergedTree = true).assertIsDisplayed()
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getTextLayout ->
-                    val results = mutableListOf<TextLayoutResult>()
-                    assertTrue("Expected real text layout for $tag", getTextLayout(results))
-                    val layout = results.single()
-                    assertTrue(
-                        "$tag wrapped to ${layout.lineCount} lines at 360dp / 150% font",
-                        layout.lineCount <= 3 && !layout.hasVisualOverflow,
-                    )
-                }
+            // The accessibility action synthesizes a separate paragraph. This
+            // callback captures the layout actually drawn by the Text node.
+            compose.runOnIdle {
+                val layout = requireNotNull(actualLayouts[label]) { "Missing rendered text for $tag" }
+                assertTrue(
+                    "$tag: ${layout.lineCount} lines, ${layout.size}, overflow=${layout.hasVisualOverflow}",
+                    layout.lineCount in 1..3 && !layout.hasVisualOverflow,
+                )
+            }
             compose.onNodeWithTag(tag).assertIsDisplayed().performClick()
         }
         compose.runOnIdle {

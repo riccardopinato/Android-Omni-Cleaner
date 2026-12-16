@@ -62,8 +62,8 @@ def exact(text, selected=False):
     return prefix + words + r"\s*$"
 
 
-def scroll(selector):
-    return {"scrollUntilVisible": {"element": selector, "direction": "DOWN",
+def scroll(selector, direction="DOWN"):
+    return {"scrollUntilVisible": {"element": selector, "direction": direction,
                                    "visibilityPercentage": 100, "timeout": 30000}}
 
 
@@ -77,13 +77,15 @@ def open_gallery():
             scroll(gallery), {"tapOn": gallery}]
 
 
-def open_media(kind, filename, labels):
+def open_media(kind, filename, labels, direction="DOWN"):
     choose = filter_selector(kind)
     load = {"text": exact(labels["gallery_load"])}
     carousel = {"id": "omni_gallery_carousel_open"}
+    selected = {"text": r"^\s*✓\s*" + exact(labels[FILTERS[kind]]).removeprefix(r"^\s*")}
     return [
-        scroll(choose), {"tapOn": choose},
-        scroll(load), {"tapOn": load},
+        scroll(choose, direction), {"tapOn": choose},
+        {"extendedWaitUntil": {"visible": selected, "timeout": 10000}},
+        scroll(load, "UP"), {"tapOn": load},
         scroll(carousel), {"tapOn": carousel},
         {"assertVisible": {"text": exact(labels["action_close"])}},
         {"assertVisible": {"text": exact(filename)}},
@@ -104,8 +106,9 @@ def flow(case, labels):
         *open_media("images", PHOTO, labels),
         {"takeScreenshot": f"{case}-photo"},
         {"tapOn": {"text": exact(labels["action_close"])}},
-        *open_gallery(),
-        *open_media("videos", VIDEO, labels),
+        # Keep the already loaded Gallery session; reopening the app here races
+        # restoring the persisted image filter against the new video selection.
+        *open_media("videos", VIDEO, labels, direction="UP"),
         {"assertVisible": play},
         {"tapOn": play},
         {"extendedWaitUntil": {"visible": pause, "timeout": 60000}},
@@ -199,55 +202,67 @@ def capture(root, sha):
     if not (size.endswith(": 360x800") and density.endswith(": 160") and scale == "1.5"):
         raise RuntimeError(f"Wrong viewport: {size}, {density}, {scale}")
     result = {"sourceSha": sha, "serial": serial, "widthDp": 360, "fontScale": scale,
-              "fixtureSha256": fixture_hashes, "cases": []}
+              "fixtureSha256": fixture_hashes, "cases": [], "failures": []}
     try:
         for locale, theme in itertools.product(LOCALES, THEMES):
             case = f"{locale}-{theme}"
-            adb("shell", "cmd", "locale", "set-app-locales", PKG, "--user", "0", "--locales", locale)
-            observed_locale = adb("shell", "cmd", "locale", "get-app-locales", PKG, "--user", "0")
-            if f"[{locale}]" not in observed_locale:
-                raise RuntimeError(f"LocaleManager did not select {locale}: {observed_locale}")
-            adb("shell", "cmd", "uimode", "night", THEMES[theme])
-            observed_theme = adb("shell", "cmd", "uimode", "night")
-            if not observed_theme.endswith(": " + THEMES[theme]):
-                raise RuntimeError(f"UiModeManager did not select {theme}: {observed_theme}")
-            labels = strings(locale)
-            case_yaml = output / f"{case}.yaml"
-            case_yaml.write_text(flow(case, labels), encoding="utf-8")
-            diagnostics = root / f"maestro-gallery-{case}"
-            diagnostics.mkdir()
-            with (output / f"{case}.log").open("w") as log:
-                run = subprocess.run(["maestro", "test", "--test-output-dir", str(diagnostics), str(case_yaml)],
-                                     timeout=195, stdout=log, stderr=subprocess.STDOUT, text=True)
-            print((output / f"{case}.log").read_text()[-5000:], flush=True)
-            run.check_returncode()
-            screenshots = []
-            for view in ("filters", "photo"):
-                filename = f"{case}-{view}.png"
-                matches = list(diagnostics.rglob(filename))
-                if len(matches) != 1:
-                    raise RuntimeError(f"Expected one genuine {filename} from Maestro, got {len(matches)}")
-                dest = output / filename
-                shutil.copyfile(matches[0], dest)
-                require_size(dest)
-                screenshots.append(dest)
-            filters, still = screenshots
-            median = check_theme(filters, theme)
-            photo_pixels = check_photo(still)
-            video_first, video_next = (output / f"{case}-video{suffix}.png" for suffix in ("", "-later"))
-            raw_frame(video_first)
-            time.sleep(1.0)
-            raw_frame(video_next)
-            PIXELS["check_motion"](video_first, video_next, f"LOCALE_{locale.upper()}_{theme.upper()}")
-            assert digest(video_first) != digest(video_next)
-            result["cases"].append({
-                "locale": locale, "theme": theme, "observedLocale": observed_locale,
-                "observedNightMode": observed_theme, "assertedVisibleText": labels,
-                "filterMedianBrightness": median, "photoPixels": photo_pixels,
-                "screenshots": {p.name: digest(p) for p in (*screenshots, video_first, video_next)},
-            })
-            manifest("matrix-partial.json", result, output)
-            print(f"OMNI_GALLERY_VISUAL_LOCALE_PASS locale={locale} theme={theme} fontScale={scale}", flush=True)
+            try:
+                adb("shell", "cmd", "locale", "set-app-locales", PKG, "--user", "0", "--locales", locale)
+                observed_locale = adb("shell", "cmd", "locale", "get-app-locales", PKG, "--user", "0")
+                if f"[{locale}]" not in observed_locale:
+                    raise RuntimeError(f"LocaleManager did not select {locale}: {observed_locale}")
+                adb("shell", "cmd", "uimode", "night", THEMES[theme])
+                observed_theme = adb("shell", "cmd", "uimode", "night")
+                if not observed_theme.endswith(": " + THEMES[theme]):
+                    raise RuntimeError(f"UiModeManager did not select {theme}: {observed_theme}")
+                labels = strings(locale)
+                case_yaml = output / f"{case}.yaml"
+                case_yaml.write_text(flow(case, labels), encoding="utf-8")
+                diagnostics = root / f"maestro-gallery-{case}"
+                diagnostics.mkdir()
+                with (output / f"{case}.log").open("w") as log:
+                    run = subprocess.run(["maestro", "test", "--test-output-dir", str(diagnostics), str(case_yaml)],
+                                         timeout=195, stdout=log, stderr=subprocess.STDOUT, text=True)
+                print((output / f"{case}.log").read_text()[-5000:], flush=True)
+                run.check_returncode()
+                screenshots = []
+                for view in ("filters", "photo"):
+                    filename = f"{case}-{view}.png"
+                    matches = list(diagnostics.rglob(filename))
+                    if len(matches) != 1:
+                        raise RuntimeError(f"Expected one genuine {filename} from Maestro, got {len(matches)}")
+                    dest = output / filename
+                    shutil.copyfile(matches[0], dest)
+                    require_size(dest)
+                    screenshots.append(dest)
+                filters, still = screenshots
+                median = check_theme(filters, theme)
+                photo_pixels = check_photo(still)
+                video_first, video_next = (output / f"{case}-video{suffix}.png" for suffix in ("", "-later"))
+                raw_frame(video_first)
+                time.sleep(1.0)
+                raw_frame(video_next)
+                PIXELS["check_motion"](video_first, video_next, f"LOCALE_{locale.upper()}_{theme.upper()}")
+                assert digest(video_first) != digest(video_next)
+                result["cases"].append({
+                    "locale": locale, "theme": theme, "observedLocale": observed_locale,
+                    "observedNightMode": observed_theme, "assertedVisibleText": labels,
+                    "filterMedianBrightness": median, "photoPixels": photo_pixels,
+                    "screenshots": {p.name: digest(p) for p in (*screenshots, video_first, video_next)},
+                })
+                manifest("matrix-partial.json", result, output)
+                print(f"OMNI_GALLERY_VISUAL_LOCALE_PASS locale={locale} theme={theme} fontScale={scale}", flush=True)
+            except (AssertionError, OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+                result["failures"].append({"locale": locale, "theme": theme, "error": str(error)})
+                try:
+                    raw_frame(output / f"{case}-failure.png")
+                    failure_xml = f"/sdcard/omni-qa-{case}-failure.xml"
+                    adb("shell", "uiautomator", "dump", failure_xml)
+                    (output / f"{case}-failure.xml").write_text(adb("shell", "cat", failure_xml))
+                except (OSError, ValueError, subprocess.SubprocessError) as diagnostic_error:
+                    print(f"{case}: diagnostic capture failed: {diagnostic_error}", flush=True)
+                manifest("matrix-partial.json", result, output)
+                print(f"OMNI_GALLERY_VISUAL_LOCALE_FAIL {case}: {error}", flush=True)
     finally:
         # On failure the outer capture trap needs this window, not Launcher.
         if len(result["cases"]) == len(LOCALES) * len(THEMES):
