@@ -57,7 +57,9 @@ def strings(locale):
 
 
 def exact(text, selected=False):
-    return ("^(?:✓\\s+)?" if selected else "^") + re.escape(text) + "$"
+    words = r"\s+".join(map(re.escape, text.split()))
+    prefix = r"^\s*(?:✓\s*)?" if selected else r"^\s*"
+    return prefix + words + r"\s*$"
 
 
 def scroll(selector):
@@ -65,8 +67,8 @@ def scroll(selector):
                                    "visibilityPercentage": 100, "timeout": 30000}}
 
 
-def filter_selector(kind, labels):
-    return {"id": f"omni_gallery_filter_{kind}", "text": exact(labels[FILTERS[kind]], selected=True)}
+def filter_selector(kind):
+    return {"id": f"omni_gallery_filter_{kind}"}
 
 
 def open_gallery():
@@ -76,7 +78,7 @@ def open_gallery():
 
 
 def open_media(kind, filename, labels):
-    choose = filter_selector(kind, labels)
+    choose = filter_selector(kind)
     load = {"text": exact(labels["gallery_load"])}
     carousel = {"id": "omni_gallery_carousel_open"}
     return [
@@ -93,8 +95,11 @@ def flow(case, labels):
     pause = {"text": exact(labels["gallery_video_pause"])}
     steps = [
         *open_gallery(),
-        scroll(filter_selector("videos", labels)),
-        *({"assertVisible": filter_selector(k, labels)} for k in FILTERS),
+        scroll(filter_selector("videos")),
+        # Compose test tags and text need not share one node. Assert both
+        # on this same viewport, without scrolling between the assertions.
+        *({"assertVisible": filter_selector(k)} for k in FILTERS),
+        *({"assertVisible": {"text": exact(labels[key], selected=True)}} for key in FILTERS.values()),
         {"takeScreenshot": f"{case}-filters"},
         *open_media("images", PHOTO, labels),
         {"takeScreenshot": f"{case}-photo"},
@@ -244,9 +249,10 @@ def capture(root, sha):
             manifest("matrix-partial.json", result, output)
             print(f"OMNI_GALLERY_VISUAL_LOCALE_PASS locale={locale} theme={theme} fontScale={scale}", flush=True)
     finally:
-        adb("shell", "am", "force-stop", PKG)
-        # The AVD is disposable; do not touch media or app data on exit.
-        adb("shell", "cmd", "uimode", "night", "no")
+        # On failure the outer capture trap needs this window, not Launcher.
+        if len(result["cases"]) == len(LOCALES) * len(THEMES):
+            adb("shell", "am", "force-stop", PKG)
+            adb("shell", "cmd", "uimode", "night", "no")
     assert len(result["cases"]) == len(LOCALES) * len(THEMES)
     manifest("matrix.json", result, output)
     print("OMNI_GALLERY_FIVE_LOCALES_PASS cases=10 photo=10 videoMotion=10 widthDp=360 fontScale=1.5")
