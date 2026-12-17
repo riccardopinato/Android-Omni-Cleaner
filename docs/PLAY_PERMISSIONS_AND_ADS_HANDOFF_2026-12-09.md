@@ -3,6 +3,10 @@
 Source snapshot: `main@59bbe00dd50e03b589b3826d545c1cd5fb3d5aae` (9 December 2026).
 **SOURCE REVIEW ONLY** — not a submitted Play Console declaration, permission approval, signing evidence or certified Data Safety answer.
 
+For the RC2-specific All files declaration, evidence-video instructions and
+SAF alternative matrix, use [Storage permission policy](../STORAGE_PERMISSION_POLICY.md).
+This older SDK/monetization walkthrough is not a second declaration.
+
 ## 1. Effective source inputs (recheck merged release AAB)
 
 | Evidence in inspected source | Intended functionality | Mandatory assessment before Play |
