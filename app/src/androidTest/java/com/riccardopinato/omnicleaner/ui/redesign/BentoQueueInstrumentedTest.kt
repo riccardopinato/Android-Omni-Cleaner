@@ -1,6 +1,7 @@
 package com.riccardopinato.omnicleaner.ui.redesign
 
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.remember
@@ -11,11 +12,15 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.core.content.ContextCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.riccardopinato.omnicleaner.R
+import com.riccardopinato.omnicleaner.cleaner.StorageAccess
 import com.riccardopinato.omnicleaner.gallery.GalleryController
 import com.riccardopinato.omnicleaner.ui.BentoScanRuntime
+import com.riccardopinato.omnicleaner.ui.BentoScanService
 import com.riccardopinato.omnicleaner.ui.CleanerUiState
+import com.riccardopinato.omnicleaner.ui.recoveredBentoScans
 import com.riccardopinato.omnicleaner.ui.theme.OmniCleanerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,7 +48,29 @@ class BentoQueueInstrumentedTest {
         val tools = mutableListOf<String>()
         prefs.edit().putString("active", "duplicates")
             .putString("pending", "large,trash,duplicates,large").apply()
-        compose.runOnIdle { BentoScanRuntime.controller(context) }
+        // Real worker startup with access already unavailable, as can happen
+        // after Android restarts a service. No personal storage can be read.
+        assertFalse(StorageAccess.hasBroadAccess(context))
+        val scanner = compose.runOnIdle { BentoScanRuntime.controller(context) }
+        val generation = compose.runOnIdle { scanner.scanGeneration }
+        compose.runOnIdle {
+            ContextCompat.startForegroundService(context, Intent(context, BentoScanService::class.java))
+        }
+        compose.waitUntil(timeoutMillis = 20_000) { BentoScanRuntime.lastFailure != null && !BentoScanRuntime.serviceRequested }
+        compose.runOnIdle {
+            assertEquals(generation, scanner.scanGeneration)
+            assertFalse(scanner.state.scanning)
+            assertTrue(BentoScanRuntime.completedAt.isEmpty())
+            assertEquals(listOf("duplicates", "large"), BentoScanRuntime.pending)
+            assertEquals(
+                listOf("duplicates", "large"),
+                recoveredBentoScans(
+                    prefs.getString("active", null),
+                    prefs.getString("pending", "").orEmpty().split(","),
+                ),
+            )
+            BentoScanRuntime.dismissFailure()
+        }
         compose.setContent {
             val scope = rememberCoroutineScope()
             val gallery = remember { GalleryController(context, scope) }
