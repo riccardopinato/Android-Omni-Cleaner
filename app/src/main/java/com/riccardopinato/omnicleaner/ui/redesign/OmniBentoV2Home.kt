@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -527,6 +528,9 @@ internal fun OmniBentoV2Home(
         )
     }
     if (showQueue) {
+        // The default light primary is only 3.96:1 even on white. Keep quiet 14sp
+        // controls readable without changing shared action styles or the Home palette.
+        val queueActionInk = MaterialTheme.colorScheme.onPrimaryContainer
         val none = stringResource(R.string.bento_v2_none)
         val activeTitle = activeScan?.let { stringResource(definitions.getValue(it).title) } ?: none
         val waitingTitles = waitingScans.map { stringResource(definitions.getValue(it).title) }
@@ -560,7 +564,9 @@ internal fun OmniBentoV2Home(
                         modifier = Modifier.testTag("omni_bento_resume_queue"),
                     ) { Text(stringResource(R.string.bento_v2_resume_queue)) }
                 } else {
-                    OmniTextButton(onClick = { closeQueue() }) { Text(stringResource(R.string.bento_v2_close)) }
+                    OmniTextButton(onClick = { closeQueue() }) {
+                        Text(stringResource(R.string.bento_v2_close), color = queueActionInk)
+                    }
                 }
             },
             dismissButton = {
@@ -568,7 +574,7 @@ internal fun OmniBentoV2Home(
                     OmniTextButton(
                         onClick = { BentoScanRuntime.cancel(context); closeQueue() },
                         modifier = Modifier.testTag("omni_bento_cancel_queue"),
-                    ) { Text(stringResource(R.string.bento_v2_cancel_scans)) }
+                    ) { Text(stringResource(R.string.bento_v2_cancel_scans), color = queueActionInk) }
                 }
             },
         )
