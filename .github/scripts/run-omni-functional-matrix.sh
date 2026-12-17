@@ -15,6 +15,7 @@ LOG="${RUNNER_TEMP:-/tmp}/omni-functional-matrix.txt"
 CASES=(
   'com.riccardopinato.omnicleaner.AppContractInstrumentedTest|4'
   'com.riccardopinato.omnicleaner.LocalizationInstrumentedTest|1'
+  'com.riccardopinato.omnicleaner.ui.redesign.BentoQueueInstrumentedTest|1'
   'com.riccardopinato.omnicleaner.ManifestHardeningInstrumentedTest|1'
   'com.riccardopinato.omnicleaner.cleaner.FactoryPythonFixtureInstrumentedTest|1'
   'com.riccardopinato.omnicleaner.cleaner.SafeTrashStorageInstrumentedTest|2'

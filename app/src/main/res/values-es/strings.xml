@@ -575,6 +575,8 @@
     <string name="bento_v2_reset_title">¿Restablecer Inicio?</string>
     <string name="bento_v2_reset_desc">Se sustituirán el orden y los tamaños personalizados. No se modificarán archivos.</string>
     <string name="bento_v2_cancel">Cancelar</string>
+    <string name="bento_v2_paused">Análisis en pausa</string>
+    <string name="bento_v2_resume_queue">Reanudar cola</string>
     <string name="bento_v2_scan_queue">Cola de análisis</string>
     <string name="bento_v2_active">En curso: %1$s</string>
     <string name="bento_v2_waiting">En espera: %1$s</string>

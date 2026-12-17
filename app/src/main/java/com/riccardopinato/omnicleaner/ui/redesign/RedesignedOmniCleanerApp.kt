@@ -406,10 +406,11 @@ fun RedesignedOmniCleanerApp(
                             onRefresh = controller::refreshAccessAndStorage,
                             onEnableDeepClean = { showDeepAccessDisclosure = true },
                             onScanTile = { id ->
-                                if (state.hasBroadAccess) {
-                                    com.riccardopinato.omnicleaner.ui.BentoScanRuntime.enqueue(context, id)
-                                } else if (state.storageCapability.canRequestDeepAccess) {
+                                if (!state.hasBroadAccess && state.storageCapability.canRequestDeepAccess) {
                                     showDeepAccessDisclosure = true
+                                } else {
+                                    // Recheck actual capability, including unmounted storage, and surface failures.
+                                    com.riccardopinato.omnicleaner.ui.BentoScanRuntime.enqueue(context, id)
                                 }
                             },
                             onOpenTile = { id ->

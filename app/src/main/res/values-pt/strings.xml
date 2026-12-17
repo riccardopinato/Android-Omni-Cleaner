@@ -575,6 +575,8 @@
     <string name="bento_v2_reset_title">Repor ecrã inicial?</string>
     <string name="bento_v2_reset_desc">A ordem e os tamanhos personalizados serão substituídos. Nenhum ficheiro será alterado.</string>
     <string name="bento_v2_cancel">Cancelar</string>
+    <string name="bento_v2_paused">Análises em pausa</string>
+    <string name="bento_v2_resume_queue">Retomar fila</string>
     <string name="bento_v2_scan_queue">Fila de análises</string>
     <string name="bento_v2_active">Em curso: %1$s</string>
     <string name="bento_v2_waiting">Em espera: %1$s</string>

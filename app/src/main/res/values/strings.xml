@@ -578,6 +578,8 @@
     <string name="bento_v2_reset_title">Reset Home?</string>
     <string name="bento_v2_reset_desc">Your custom tile order and sizes will be replaced. No files will be changed.</string>
     <string name="bento_v2_cancel">Cancel</string>
+    <string name="bento_v2_paused">Scans paused</string>
+    <string name="bento_v2_resume_queue">Resume queue</string>
     <string name="bento_v2_scan_queue">Scan queue</string>
     <string name="bento_v2_active">Running: %1$s</string>
     <string name="bento_v2_waiting">Waiting: %1$s</string>
