@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
@@ -94,6 +96,7 @@ internal fun OmniBentoV2Home(
     onOpenTile: (String) -> Unit,
     onScanTile: (String) -> Unit,
     modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val context = LocalContext.current
     val indexStore = remember(context) { BackgroundIndexStore(context.applicationContext) }
@@ -181,6 +184,7 @@ internal fun OmniBentoV2Home(
 
     LazyColumn(
         modifier = modifier.fillMaxSize().background(bg).testTag("omni_color_bento_home"),
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(13.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
             start = 13.dp, end = 13.dp, top = 16.dp, bottom = 28.dp,

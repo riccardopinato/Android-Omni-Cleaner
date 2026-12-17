@@ -18,6 +18,7 @@ import androidx.compose.runtime.snapshotFlow
 import com.riccardopinato.omnicleaner.MainActivity
 import com.riccardopinato.omnicleaner.R
 import com.riccardopinato.omnicleaner.localization.AppLanguage
+import com.riccardopinato.omnicleaner.cleaner.StorageAccess
 import com.riccardopinato.omnicleaner.cleaner.StorageInventoryRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -167,6 +168,21 @@ internal object BentoScanRuntime {
                     snapshotFlow { scanner.state.scanning }.first { !it }
                 }
                 val id = pending.firstOrNull() ?: break
+                // Permission or shared storage can disappear while queued (including
+                // while waiting for a manual analysis). Check before consuming the ID.
+                val capability = StorageAccess.capabilityHealth(service)
+                if (capability != scanner.state.storageCapability) {
+                    scanner.refreshAccessAndStorage()
+                }
+                if (!capability.deepScanAvailable || !scanner.state.hasBroadAccess) {
+                    lastFailure = AppLanguage.wrap(service).getString(
+                        if (capability.canRequestDeepAccess) R.string.bg_scan_permission_missing
+                        else R.string.standard_cleaning_unavailable,
+                    )
+                    // Keep the FIFO in memory and on disk. Only an explicit resume
+                    // through Home may retry after access returns.
+                    break
+                }
                 pending = pending.drop(1)
                 activeId = id
                 persist(service)
