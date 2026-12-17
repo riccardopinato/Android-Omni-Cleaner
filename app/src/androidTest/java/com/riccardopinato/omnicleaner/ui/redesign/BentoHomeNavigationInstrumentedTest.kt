@@ -77,8 +77,21 @@ class BentoHomeNavigationInstrumentedTest {
         )
         assertEquals(16, BENTO_V2_LIBRARY.size)
         assertEquals(BENTO_V2_LIBRARY.map { it.id }.toSet(), labels.keys + cleanDetails.keys)
+        val root = StorageAccess.primaryRoot()
+        assertTrue("The synthetic shared-storage root must be readable", root.isDirectory && root.list() != null)
         val scanner = compose.runOnIdle { BentoScanRuntime.controller(context) }
         compose.runOnIdle { scanner.refreshAccessAndStorage() }
+
+        fun scanState() = compose.runOnIdle {
+            val state = scanner.state
+            "activity=${compose.activity.lifecycle.currentState} broad=${state.hasBroadAccess}" +
+                " scanning=${state.scanning} generation=${scanner.scanGeneration}" +
+                " active=${BentoScanRuntime.activeId} waiting=${BentoScanRuntime.pending}" +
+                " serviceRequested=${BentoScanRuntime.serviceRequested}" +
+                " overview=${state.overview != null} large=${state.bigFilesScanned}" +
+                " duplicates=${state.duplicatesScanned} folders=${state.foldersScanned}" +
+                " error=${state.error} queueError=${BentoScanRuntime.lastFailure}"
+        }
 
         for (tile in BENTO_V2_LIBRARY) {
             val home = compose.onNodeWithTag("omni_bento_v2_${tile.id}")
@@ -86,8 +99,17 @@ class BentoHomeNavigationInstrumentedTest {
             if (tile.scan) {
                 val generationBefore = compose.runOnIdle { scanner.scanGeneration }
                 assertFalse(tile.id in BentoScanRuntime.completedAt)
+                Log.i("OMNI_BENTO_NAV", "BEFORE_SCAN id=${tile.id} ${scanState()}")
                 home.performClick()
-                compose.waitUntil(timeoutMillis = 35_000) { tile.id in BentoScanRuntime.completedAt }
+                Log.i("OMNI_BENTO_NAV", "AFTER_TAP id=${tile.id} ${scanState()}")
+                try {
+                    compose.waitUntil(timeoutMillis = 35_000) {
+                        tile.id in BentoScanRuntime.completedAt || BentoScanRuntime.lastFailure != null
+                    }
+                } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+                    throw AssertionError("Scan timed out: ${tile.id} ${scanState()}", timeout)
+                }
+                assertTrue("Scan did not complete: ${tile.id} ${scanState()}", tile.id in BentoScanRuntime.completedAt)
                 compose.runOnIdle {
                     assertTrue(scanner.scanGeneration > generationBefore)
                     assertTrue(tile.id !in BentoScanRuntime.pending)

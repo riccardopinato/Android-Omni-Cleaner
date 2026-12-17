@@ -54,6 +54,7 @@ for spec in "${CASES[@]}"; do
   fi
   if (( status != 0 )); then
     printf 'FAIL_ANDROID_CLASS: %s (instrumentation failed)\n' "$classname" | tee -a "$LOG"
+    adb logcat -d -s 'OMNI_BENTO_NAV:I' 'ActivityManager:W' 'AndroidRuntime:E' '*:S' || true
     adb logcat -d -b crash -t 120 || true
     exit 1
   fi
@@ -76,6 +77,7 @@ for spec in "${CASES[@]}"; do
     printf 'PASS_ANDROID_CLASS: %s tests=%s\n' "$classname" "$expected" | tee -a "$LOG"
   else
     printf 'FAIL_ANDROID_CLASS: %s (missing or unexpected count)\n' "$classname" | tee -a "$LOG"
+    adb logcat -d -s 'OMNI_BENTO_NAV:I' 'ActivityManager:W' 'AndroidRuntime:E' '*:S' || true
     adb logcat -d -b crash -t 120 || true
     exit 1
   fi
