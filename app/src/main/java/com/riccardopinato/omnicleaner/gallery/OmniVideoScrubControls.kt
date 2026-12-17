@@ -2,6 +2,7 @@ package com.riccardopinato.omnicleaner.gallery
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -26,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.riccardopinato.omnicleaner.R
@@ -43,6 +45,7 @@ internal fun OmniVideoScrubControls(
     playing: Boolean,
     onSeek: (Int) -> Unit,
     onPlayPause: () -> Unit,
+    onActionTextLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     val duration = durationMs.coerceAtLeast(0)
     val position = positionMs.coerceIn(0, duration)
@@ -95,17 +98,22 @@ internal fun OmniVideoScrubControls(
                 inactiveTrackColor = Color(0xFF667286),
             ),
         )
-        Row(
+        // Measure each action at its natural width before placing it on a row.
+        // A single Row can starve the last action at large system font sizes.
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(
                 onClick = { onSeek((position.toLong() - 10_000L).coerceAtLeast(0).toInt()) },
                 enabled = duration > 0,
                 modifier = Modifier.testTag("omni_video_seek_back"),
             ) {
-                Text(stringResource(R.string.gallery_video_back_10), color = Color.White)
+                Text(
+                    stringResource(R.string.gallery_video_back_10),
+                    color = Color.White,
+                    onTextLayout = { onActionTextLayout?.invoke(it) },
+                )
             }
             TextButton(
                 onClick = onPlayPause,
@@ -133,6 +141,7 @@ internal fun OmniVideoScrubControls(
                         ),
                         color = Color.White,
                         fontWeight = FontWeight.SemiBold,
+                        onTextLayout = { onActionTextLayout?.invoke(it) },
                     )
                 }
             }
@@ -143,7 +152,11 @@ internal fun OmniVideoScrubControls(
                 enabled = duration > 0,
                 modifier = Modifier.testTag("omni_video_seek_forward"),
             ) {
-                Text(stringResource(R.string.gallery_video_forward_10), color = Color.White)
+                Text(
+                    stringResource(R.string.gallery_video_forward_10),
+                    color = Color.White,
+                    onTextLayout = { onActionTextLayout?.invoke(it) },
+                )
             }
         }
     }

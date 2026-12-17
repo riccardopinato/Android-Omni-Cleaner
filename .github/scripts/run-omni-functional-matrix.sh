@@ -20,6 +20,7 @@ CASES=(
   'com.riccardopinato.omnicleaner.cleaner.SafeTrashStorageInstrumentedTest|2'
   'com.riccardopinato.omnicleaner.gallery.NativeVideoPlaybackInstrumentedTest|1'
   'com.riccardopinato.omnicleaner.gallery.GalleryTexturePlaybackInstrumentedTest|1'
+  'com.riccardopinato.omnicleaner.gallery.GalleryPlaybackLifecycleInstrumentedTest|2'
   'com.riccardopinato.omnicleaner.monetization.PremiumCacheInstrumentedTest|1'
   'com.riccardopinato.omnicleaner.cleaner.BackgroundIndexRuntimeInstrumentedTest|2'
   'com.riccardopinato.omnicleaner.gallery.MediaTrashReadbackInstrumentedTest|2'
@@ -37,6 +38,11 @@ for spec in "${CASES[@]}"; do
     exit 1
   fi
   if printf '%s\n' "$output" | grep -Fq "OK ($expected test"; then
+    if [[ "$classname" == *.GalleryPlaybackLifecycleInstrumentedTest ]]; then
+      lifecycle_proof="$(adb logcat -d -s 'OMNI_GALLERY_LIFECYCLE:I' '*:S')"
+      printf '%s\n' "$lifecycle_proof" | grep -Eq 'PASS: movingPixels=[0-9]+ pausedPixels=[0-9]+ pausedDeltaMs=[0-9]+ backgroundPositionMs=[0-9]+ replacementUri=true surfacesDetached=2'
+      printf '%s\n' "$lifecycle_proof" | tee -a "$LOG"
+    fi
     printf 'PASS_ANDROID_CLASS: %s tests=%s\n' "$classname" "$expected" | tee -a "$LOG"
   else
     printf 'FAIL_ANDROID_CLASS: %s (missing or unexpected count)\n' "$classname" | tee -a "$LOG"
