@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -47,6 +48,23 @@ class BentoHomeNavigationInstrumentedTest {
         }
         assertTrue(BentoScanRuntime.pending.isEmpty())
         assertTrue(BentoScanRuntime.completedAt.isEmpty())
+    }
+
+    private data class HomePosition(
+        val scrollAnchor: Pair<Int, Int>,
+        val viewportTop: Float,
+        val tileTop: Float,
+    ) {
+        val relativeTileTop get() = tileTop - viewportTop
+    }
+
+    private fun homePosition(tile: SemanticsNodeInteraction): HomePosition {
+        val viewport = compose.onNodeWithTag("omni_color_bento_home").fetchSemanticsNode()
+        return HomePosition(
+            viewport.config[OmniHomeScrollAnchor](),
+            viewport.boundsInRoot.top,
+            tile.fetchSemanticsNode().boundsInRoot.top,
+        )
     }
 
     @Test fun allCardsOpenTheRealToolsAndBackRetainsScrollAcrossRecreation() {
@@ -115,7 +133,7 @@ class BentoHomeNavigationInstrumentedTest {
                     assertTrue(tile.id !in BentoScanRuntime.pending)
                 }
             }
-            val startTop = home.fetchSemanticsNode().boundsInRoot.top
+            val before = homePosition(home)
             home.performClick()
             val clean = cleanDetails[tile.id]
             fun assertActualToolVisible() {
@@ -139,9 +157,13 @@ class BentoHomeNavigationInstrumentedTest {
                 compose.onNodeWithTag("omni_home_back").performClick()
             }
             home.assertIsDisplayed()
-            val endTop = home.fetchSemanticsNode().boundsInRoot.top
-            assertTrue("${tile.id} moved from $startTop to $endTop", abs(startTop - endTop) <= 2f)
-            Log.i("OMNI_BENTO_NAV", "PASS_CARD id=${tile.id} scan=${tile.scan} scrollDeltaPx=${abs(startTop - endTop)}")
+            val after = homePosition(home)
+            val viewportDelta = after.viewportTop - before.viewportTop
+            val relativeDelta = after.relativeTileTop - before.relativeTileTop
+            Log.i("OMNI_BENTO_NAV", "POSITIONS id=${tile.id} before=$before after=$after viewportDeltaPx=$viewportDelta")
+            assertEquals("${tile.id} changed its list index or scroll offset", before.scrollAnchor, after.scrollAnchor)
+            assertTrue("${tile.id} moved $relativeDelta px relative to the Home viewport", abs(relativeDelta) <= 2f)
+            Log.i("OMNI_BENTO_NAV", "PASS_CARD id=${tile.id} scan=${tile.scan} relativeDeltaPx=$relativeDelta viewportDeltaPx=$viewportDelta")
         }
     }
 }

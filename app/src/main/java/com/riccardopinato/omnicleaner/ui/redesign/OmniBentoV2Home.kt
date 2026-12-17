@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +77,11 @@ import com.riccardopinato.omnicleaner.ui.BentoScanRuntime
 import com.riccardopinato.omnicleaner.ui.theme.OmniActionButton
 import com.riccardopinato.omnicleaner.ui.theme.OmniTextButton
 import kotlin.math.roundToInt
+
+// Native UI acceptance reads the real LazyListState rather than mistaking a
+// changed window inset for a different list position. The on-demand value
+// adds neither speech nor invalidations while the user scrolls.
+internal val OmniHomeScrollAnchor = SemanticsPropertyKey<() -> Pair<Int, Int>>("OmniHomeScrollAnchor")
 
 /**
  * Native three-column Color Bento 2.0.
@@ -182,8 +188,12 @@ internal fun OmniBentoV2Home(
         } else onOpenTile(id)
     }
 
+    val readScrollAnchor = remember(listState) {
+        { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+    }
     LazyColumn(
-        modifier = modifier.fillMaxSize().background(bg).testTag("omni_color_bento_home"),
+        modifier = modifier.fillMaxSize().background(bg).testTag("omni_color_bento_home")
+            .semantics { this[OmniHomeScrollAnchor] = readScrollAnchor },
         state = listState,
         verticalArrangement = Arrangement.spacedBy(13.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(
