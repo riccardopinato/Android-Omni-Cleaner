@@ -17,7 +17,7 @@ Recovery and productization of the lost-source Android cleaner APK.
 **MAXI STEP 9.5 — Post-Audit P1/P2/P3 Hardening: SOURCE COMPLETE**  
 **MAXI STEP 9.6 — Persistent Indexing & Bounded Hashing: IMPLEMENTED (CI + PRIMARY PHYSICAL PASS)**  
 **MAXI STEP 9.7 — Physical Performance Validation: PRIMARY PHYSICAL DEVICE PASS**  
-**MAXI STEP 10 — Store & Release Certification: RC1 SOURCE FREEZE (signing/provider gates pending)**
+**MAXI STEP 10 — Store & Release Certification: RC2 SOURCE CANDIDATE (signing/provider gates pending)**
 
 The recovered cleaner, safety model, monetization architecture, redesigned shell, Smart Categories, localization/accessibility layer and primary-device performance validation are complete through Step 9.7. Play/AdMob provider validation and release-artifact certification remain separate Step 10 gates.
 
@@ -36,7 +36,8 @@ The recovered cleaner, safety model, monetization architecture, redesigned shell
 ## Current release-candidate version
 
 - applicationId: `com.riccardopinato.omnicleaner`
-- version: `1.0.0-rc1` / code 14
+- version in current Gradle source: `1.0.0-rc2` / code 15
+- RC1 code 14 stays [historically frozen](RELEASE_FREEZE.md); no current RC2 signing or distribution approval
 - minSdk 24
 - targetSdk 36
 - compileSdk 37
