@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   OMNI_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -38,20 +38,56 @@ jobs:
           ref: ${{ env.OMNI_SOURCE_SHA }}
           persist-credentials: false
 
+      - name: Checkout SHA-pinned Factory Release Kit validator
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: riccardopinato/App-Factory-Core
+          ref: b2ccbf651e27dcd27055e1bde00853df1e972a10
+          path: .factory-release-kit
+          persist-credentials: false
+
+      - name: Check release manifest structure (not Play certification)
+        run: python3 .factory-release-kit/release-kit/v1/check_manifest.py release-kit/manifest.json
+
+      - name: Classify exact-head PR scope (fail closed)
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 .github/scripts/classify-omni-ci-scope.py --self-test
+          python3 .github/scripts/classify-omni-ci-scope.py
+
+      - name: Document scoped test exemption
+        if: steps.scope.outputs.heavy_required == 'false'
+        shell: bash
+        run: |
+          {
+            echo "## Scope-gated CI: documentation-only source"
+            echo "Exact source SHA: $OMNI_SOURCE_SHA"
+            echo "Reason: ${{ steps.scope.outputs.reason }}"
+            echo "Static and destructive policy checks were run; Gradle/build/emulator QA was not executed."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Set up JDK 17
+        if: steps.scope.outputs.heavy_required == 'true'
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle
+        if: steps.scope.outputs.heavy_required == 'true'
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6
         with:
           cache-provider: basic
           add-job-summary: on-failure
 
       - name: Verify Gradle wrapper
+        if: steps.scope.outputs.heavy_required == 'true'
         run: ./gradlew --version
+
+      - name: Verify manual-only APK publication policy
+        run: python3 .github/scripts/check-omni-manual-apk-policy.py
 
       - name: Verify locale resource parity
         run: python3 .github/scripts/check-locales.py
@@ -105,8 +141,104 @@ jobs:
           }
 
       - name: Verify feature source, release code and instrumentation APK
-        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/feature/omni-scan-engine-2-0-20261117'
+        if: steps.scope.outputs.heavy_required == 'true' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/feature/omni-scan-engine-2-0-20261117')
         run: ./gradlew lintDebug lintRelease testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --stacktrace
+
+      - name: Full main/manual verification
+        if: steps.scope.outputs.heavy_required == 'true' && github.event_name != 'pull_request' && github.ref != 'refs/heads/feature/omni-scan-engine-2-0-20261117'
+        run: ./gradlew lintDebug lintRelease testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --stacktrace
+
+      # Forensic QA output, never a distributable production-signed release.
+      - name: Collect Phase 3 current-source unsigned manifest evidence
+        if: steps.scope.outputs.heavy_required == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/omni-phase3-unsigned"
+          mkdir -p "$OUT"
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          AAB="$(find app/build/outputs/bundle/release -maxdepth 1 -type f -name '*.aab' -print -quit)"
+          test -s "$APK"
+          test -s "$AAB"
+          cp "$APK" "$OUT/OmniCleaner-UNSIGNED-QA.apk"
+          cp "$AAB" "$OUT/OmniCleaner-UNSIGNED-QA.aab"
+          sha256sum "$OUT"/*.apk "$OUT"/*.aab > "$OUT/SHA256SUMS.txt"
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 | sort -V | tail -n 1)"
+          test -x "$AAPT2"
+          "$AAPT2" dump permissions "$APK" > "$OUT/APK_PERMISSIONS.txt"
+          REPORT="app/build/outputs/logs/manifest-merger-release-report.txt"
+          if [ -f "$REPORT" ]; then
+            cp "$REPORT" "$OUT/MANIFEST_MERGER_RELEASE.txt"
+            MERGER_STATUS="CAPTURED"
+          else
+            echo "NOT_VERIFIED: report missing" > "$OUT/MANIFEST_MERGER_MISSING.txt"
+            MERGER_STATUS="NOT_VERIFIED"
+          fi
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --no-daemon > "$OUT/GRADLE_RELEASE_RUNTIME.txt"
+          {
+            echo "source_sha=$(git rev-parse HEAD)"
+            echo "workflow_sha=$GITHUB_SHA"
+            echo "run_id=$GITHUB_RUN_ID"
+            echo "run_attempt=$GITHUB_RUN_ATTEMPT"
+            echo "variant=release-unsigned-QA-ads-not-production"
+            echo "signing=NOT_VERIFIED"
+            echo "merger_report=$MERGER_STATUS"
+            echo "data_safety=NOT_VERIFIED"
+            echo "store_ready=NOT_VERIFIED"
+          } > "$OUT/PROVENANCE.txt"
+
+      - name: Checkout pinned Factory DEX inspector (read-only)
+        if: steps.scope.outputs.heavy_required == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: riccardopinato/App-Factory-Core
+          ref: 0e05783c15be1537b01661ffe9474075190777fc
+          path: .factory-p2-dex
+          persist-credentials: false
+
+      - name: Capture internal APK DEX and checksum (no Play authority)
+        if: steps.scope.outputs.heavy_required == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print -quit)"
+          test -n "$APK"
+          test -s "$APK"
+          mkdir -p build/p2-dex-evidence
+          python3 .factory-p2-dex/release-kit/v1/product-quality-2027/inspect_artifact.py "$APK" --kind app > build/p2-dex-evidence/dex-report.json
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          path = Path("build/p2-dex-evidence/dex-report.json")
+          report = json.loads(path.read_text(encoding="utf-8"))
+          assert report["authority"] == "SOURCE_ONLY_ESTIMATE_NOT_PLAY_VERIFIED"
+          assert report["compliance_status"] == "NOT_VERIFIED"
+          assert len(report["artifact_sha256"]) == 64
+          report["source_sha"] = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          report["workflow_sha"] = os.environ["GITHUB_SHA"]
+          report["artifact_scope"] = "INTERNAL_UNSIGNED_QA_APK"
+          report["store_ready"] = False
+          path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+          print("P2_LOCAL_DEX_BYTES", report["source_sha"], report["dex_uncompressed_bytes_local"])
+          PY
+
+      - name: Upload internal P2 DEX evidence (not a Store compliance report)
+        if: steps.scope.outputs.heavy_required == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: OmniCleaner-P2-DEX-source-only-${{ github.sha }}
+          path: build/p2-dex-evidence/dex-report.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Phase 3 QA evidence (not distributable)
+        if: steps.scope.outputs.heavy_required == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OmniCleaner-phase3-qa-${{ env.OMNI_SOURCE_SHA }}
+          path: ${{ runner.temp }}/omni-phase3-unsigned/
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Show exact failing JVM assertions
         if: failure()
@@ -126,39 +258,3 @@ jobs:
               except Exception as error:
                   print(f"Could not parse {path}: {error}")
           PY
-
-      - name: Full main/manual verification
-        if: github.event_name != 'pull_request' && github.ref != 'refs/heads/feature/omni-scan-engine-2-0-20261117'
-        run: ./gradlew lintDebug lintRelease testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease bundleRelease --stacktrace
-
-      - name: Publish exact-head development APK
-        # M6 is explicitly deferred for the fail-closed integration PR.
-        # Compiling debug/androidTest as CI evidence remains allowed.
-        if: ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref != 'integration/omni-v11-colors-gallery-qa-20261121') || (github.event_name == 'push' && (github.ref == 'refs/heads/audit/omni-safety-ux-360-20261115' || github.ref == 'refs/heads/feature/omni-storage-intelligence-v1-20261116' || github.ref == 'refs/heads/feature/omni-gallery-pro-v1-20261116' || github.ref == 'refs/heads/feature/omni-qa-gallery-review-v1-20261116' || github.ref == 'refs/heads/feature/omni-scan-engine-2-0-20261117')))
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -Eeuo pipefail
-          SRC="app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$SRC"
-          SHORT_SHA="${OMNI_SOURCE_SHA:0:12}"
-          TAG="fast-apk-$SHORT_SHA"
-          APK="Android-Omni-Cleaner-$SHORT_SHA-debug.apk"
-          SUM="$APK.sha256"
-          cp "$SRC" "$RUNNER_TEMP/$APK"
-          sha256sum "$RUNNER_TEMP/$APK" | sed "s#  .*/#  #" > "$RUNNER_TEMP/$SUM"
-          NOTES="$RUNNER_TEMP/notes.md"
-          {
-            echo "# Android Omni Cleaner — development APK"
-            echo
-            echo "- Source SHA: $OMNI_SOURCE_SHA"
-            echo "- Variant: debug"
-            echo "- Automatic PR verification: unit tests + debug APK + androidTest APK compilation"
-            echo "- AppLab / Store certification: deferred"
-          } > "$NOTES"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$RUNNER_TEMP/$APK" "$RUNNER_TEMP/$SUM" --clobber --repo "$GITHUB_REPOSITORY"
-          else
-            gh release create "$TAG" "$RUNNER_TEMP/$APK" "$RUNNER_TEMP/$SUM"               --repo "$GITHUB_REPOSITORY" --target "$OMNI_SOURCE_SHA"               --title "Development APK · $SHORT_SHA" --notes-file "$NOTES" --prerelease
-          fi

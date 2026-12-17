@@ -406,10 +406,11 @@ fun RedesignedOmniCleanerApp(
                             onRefresh = controller::refreshAccessAndStorage,
                             onEnableDeepClean = { showDeepAccessDisclosure = true },
                             onScanTile = { id ->
-                                if (state.hasBroadAccess) {
-                                    com.riccardopinato.omnicleaner.ui.BentoScanRuntime.enqueue(context, id)
-                                } else if (state.storageCapability.canRequestDeepAccess) {
+                                if (!state.hasBroadAccess && state.storageCapability.canRequestDeepAccess) {
                                     showDeepAccessDisclosure = true
+                                } else {
+                                    // Recheck actual capability, including unmounted storage, and surface failures.
+                                    com.riccardopinato.omnicleaner.ui.BentoScanRuntime.enqueue(context, id)
                                 }
                             },
                             onOpenTile = { id ->
@@ -624,6 +625,7 @@ fun RedesignedOmniCleanerApp(
                         Text(stringResource(R.string.privacy_options))
                     }
                 }
+                LegalInformationSection()
                 Spacer(Modifier.height(24.dp))
             }
         }
@@ -693,7 +695,7 @@ private fun OmniDetailFrame(
                 .height(48.dp)
                 .testTag("omni_home_back"),
         ) {
-            Text("‹  " + stringResource(R.string.nav_back))
+            Text("‹  " + stringResource(R.string.nav_back), color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
         Box(modifier = Modifier.weight(1f)) {
             content()

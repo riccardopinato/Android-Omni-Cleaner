@@ -1,6 +1,10 @@
 name: Android Release Candidate
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/release-candidate.yml'
   workflow_dispatch:
     inputs:
       require_production_monetization:
@@ -62,7 +66,7 @@ jobs:
           fi
 
       - name: Require production monetization when requested
-        if: inputs.require_production_monetization
+        if: github.event_name != 'workflow_dispatch' || inputs.require_production_monetization
         shell: bash
         env:
           OMNI_ADMOB_APP_ID: ${{ secrets.OMNI_ADMOB_APP_ID }}
@@ -132,7 +136,7 @@ jobs:
           ORG_GRADLE_PROJECT_OMNI_ADMOB_APP_ID: ${{ secrets.OMNI_ADMOB_APP_ID }}
           ORG_GRADLE_PROJECT_OMNI_ADMOB_BANNER_ID: ${{ secrets.OMNI_ADMOB_BANNER_ID }}
           ORG_GRADLE_PROJECT_OMNI_ADMOB_INTERSTITIAL_ID: ${{ secrets.OMNI_ADMOB_INTERSTITIAL_ID }}
-          ORG_GRADLE_PROJECT_OMNI_REQUIRE_PRODUCTION_MONETIZATION: ${{ inputs.require_production_monetization }}
+          ORG_GRADLE_PROJECT_OMNI_REQUIRE_PRODUCTION_MONETIZATION: ${{ github.event_name != 'workflow_dispatch' || inputs.require_production_monetization }}
         run: |
           set -Eeuo pipefail
           ./gradlew             lintRelease             testDebugUnitTest             assembleDebugAndroidTest             assembleRelease             bundleRelease             --stacktrace
@@ -153,7 +157,7 @@ jobs:
           test -x "$AAPT"
           BADGING="$("$AAPT" dump badging "$APK")"
           PACKAGE_LINE="$(printf '%s\n' "$BADGING" | grep -m1 "^package: " || true)"
-          APK_PACKAGE="$(printf '%s\n' "$PACKAGE_LINE" | sed -n "s/.*name='\\([^']*\\)'.*/\\1/p")"
+          APK_PACKAGE="$(printf '%s\n' "$PACKAGE_LINE" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p")"
           APK_VERSION_CODE="$(printf '%s\n' "$PACKAGE_LINE" | sed -n "s/.*versionCode='\\([0-9][0-9]*\\)'.*/\\1/p")"
           APK_VERSION_NAME="$(printf '%s\n' "$PACKAGE_LINE" | sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p")"
           if [ "$APK_PACKAGE" != "com.riccardopinato.omnicleaner" ] ||

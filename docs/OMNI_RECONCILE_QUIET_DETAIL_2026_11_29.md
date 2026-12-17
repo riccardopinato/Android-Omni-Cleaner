@@ -26,3 +26,9 @@ No edits to source palette/tile definitions, Gallery data, pixels/video renderin
 - Existing `main` M0–M5 Safe Operations gates must remain PASS. Passing emulators does not imply physical OEM acceptance or a release APK.
 
 No automatic APK, merge or store release is authorized by this source-only candidate.
+
+## Cycle 09B exact-source reconciliation
+
+- Composed with `main@f9d5773fa46e71ec60aea154772720fc6631250a` (#100 queue recovery), without changing Color Bento, media, storage, ads or signing behavior.
+- Historical #85's light Back text was 3.51:1 against the sampled detail gradient at 14sp. Only this label now uses the existing theme's `onPrimaryContainer`; contrast is checked using the fresh screenshots, not asserted from tokens alone.
+- The existing visual workflow captures the dedicated Review Center at 360dp/150%, both themes, and taps its actual Back button to return to Home. Review these in addition to the normal light/dark images. Approval remains a separate owner decision.

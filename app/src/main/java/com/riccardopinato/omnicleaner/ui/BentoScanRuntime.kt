@@ -29,6 +29,11 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+private val scanIds = setOf("storage", "duplicates", "large", "folders")
+
+internal fun recoveredBentoScans(active: String?, waiting: List<String>): List<String> =
+    (listOfNotNull(active) + waiting).filter { it in scanIds }.distinct()
+
 /**
  * Shared application-scoped scanner. The Activity and foreground service observe
  * the SAME CleanerController, avoiding competing scans or fabricated home counts.
@@ -37,7 +42,7 @@ import kotlinx.coroutines.launch
 internal object BentoScanRuntime {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var engine: CleanerController? = null
-    private var appContext: Context? = null
+    private var ownedGeneration: Long? = null
     private var processing: Job? = null
 
     var activeId by mutableStateOf<String?>(null)
@@ -49,7 +54,13 @@ internal object BentoScanRuntime {
     var lastFailure by mutableStateOf<String?>(null)
         private set
 
-    private val scanIds = setOf("storage", "duplicates", "large", "folders")
+    // Never persisted: a recovered FIFO does not imply a running foreground service.
+    var serviceRequested by mutableStateOf(false)
+        private set
+
+    fun dismissFailure() {
+        lastFailure = null
+    }
 
     @Synchronized
     fun controller(context: Context): CleanerController {
@@ -57,14 +68,11 @@ internal object BentoScanRuntime {
         if (existing != null) return existing
         val app = context.applicationContext
         StorageInventoryRepository.initialize(app)
-        appContext = app
         val prefs = app.getSharedPreferences("omni_color_bento_v2_scans", Context.MODE_PRIVATE)
-        pending = prefs.getString("pending", "").orEmpty().split(",")
-            .filter { it in scanIds }.distinct()
-        val interrupted = prefs.getString("active", "").orEmpty()
-        if (interrupted in scanIds && interrupted !in pending) {
-            pending = listOf(interrupted) + pending
-        }
+        pending = recoveredBentoScans(
+            prefs.getString("active", null),
+            prefs.getString("pending", "").orEmpty().split(","),
+        )
         completedAt = prefs.getString("completed", "").orEmpty().split(";")
             .mapNotNull { value ->
                 val item = value.split(":")
@@ -90,31 +98,52 @@ internal object BentoScanRuntime {
         val controller = controller(context)
         controller.refreshAccessAndStorage()
         if (!controller.state.hasBroadAccess) {
-            lastFailure = AppLanguage.wrap(context).getString(R.string.bg_scan_permission_missing)
+            lastFailure = AppLanguage.wrap(context).getString(
+                if (controller.state.storageCapability.canRequestDeepAccess) R.string.bg_scan_permission_missing
+                else R.string.standard_cleaning_unavailable,
+            )
             return false
         }
         if (id != activeId && id !in pending) {
             pending = pending + id
             persist(context)
         }
-        if (activeId != null || pending.isNotEmpty()) {
-            val intent = Intent(context.applicationContext, BentoScanService::class.java)
-            try {
-                if (Build.VERSION.SDK_INT >= 26) context.applicationContext.startForegroundService(intent)
-                else context.applicationContext.startService(intent)
-            } catch (_: RuntimeException) {
-                lastFailure = AppLanguage.wrap(context).getString(R.string.bg_scan_start_blocked)
-                return false
-            }
+        // The active worker drains the same FIFO. A second start would reset its notification.
+        if (serviceRequested) return true
+        val intent = Intent(context.applicationContext, BentoScanService::class.java)
+        val accepted = try {
+            if (Build.VERSION.SDK_INT >= 26) context.applicationContext.startForegroundService(intent)
+            else context.applicationContext.startService(intent)
+        } catch (_: RuntimeException) {
+            null
         }
+        if (accepted == null) {
+            lastFailure = AppLanguage.wrap(context).getString(R.string.bg_scan_start_blocked)
+            return false
+        }
+        serviceRequested = true
         lastFailure = null
         return true
     }
 
-    fun cancel(context: Context) {
-        pending = emptyList()
-        engine?.cancelScan()
+    private fun stopWorker() {
+        // Detach the waiter BEFORE cancelling its scan. In particular a timeout while
+        // waiting for an unrelated manual scan must not start pending work on a stopped service.
+        processing?.cancel()
+        processing = null
+        val scanner = engine
+        if (scanner != null && activeId != null && scanner.scanGeneration == ownedGeneration) {
+            scanner.cancelScan()
+        }
+        ownedGeneration = null
         activeId = null
+        serviceRequested = false
+    }
+
+    fun cancel(context: Context) {
+        stopWorker()
+        pending = emptyList()
+        lastFailure = null
         persist(context)
         context.applicationContext.stopService(Intent(context, BentoScanService::class.java))
     }
@@ -130,6 +159,7 @@ internal object BentoScanRuntime {
     fun start(service: BentoScanService) {
         val scanner = controller(service)
         if (processing?.isActive == true) return
+        serviceRequested = true
         processing = scope.launch {
             while (isActive && pending.isNotEmpty()) {
                 // Suspend until a manually started scan finishes; no polling wakeups.
@@ -147,10 +177,11 @@ internal object BentoScanRuntime {
                     "large" -> scanner.scanBigFiles()
                     "folders" -> scanner.scanFolders()
                 }
+                ownedGeneration = scanner.scanGeneration
                 // CleanerController.runScan launches on Main.immediate, so the
                 // mutableState is already set when we return from the scan call.
                 // Observe transitions rather than waking once per 850ms.
-                val noticeJob = scope.launch {
+                val noticeJob = launch {
                     snapshotFlow { scanner.state.indexedFilesChecked to scanner.state.scanning }
                         .distinctUntilChanged()
                         .collect { (files, _) ->
@@ -165,22 +196,25 @@ internal object BentoScanRuntime {
                     noticeJob.cancel()
                 }
                 if (activeId != id) break // explicit user cancellation
-                if (scanner.state.error == null && isComplete(id, scanner.state)) {
+                if (scanner.scanGeneration == ownedGeneration &&
+                    scanner.state.error == null && isComplete(id, scanner.state)
+                ) {
                     completedAt = completedAt + (id to System.currentTimeMillis())
                 } else {
                     lastFailure = AppLanguage.wrap(service).getString(R.string.bg_scan_failed, service.localizedScanName(id))
                 }
+                ownedGeneration = null
                 activeId = null
                 persist(service)
             }
+            serviceRequested = false
             service.finish()
         }
     }
 
     fun interruptedForTimeout(service: Service) {
-        engine?.cancelScan()
-        if (activeId != null) pending = listOfNotNull(activeId) + pending.filterNot { it == activeId }
-        activeId = null
+        pending = recoveredBentoScans(activeId, pending)
+        stopWorker()
         lastFailure = AppLanguage.wrap(service).getString(R.string.bg_scan_timeout)
         persist(service)
         service.stopSelf()

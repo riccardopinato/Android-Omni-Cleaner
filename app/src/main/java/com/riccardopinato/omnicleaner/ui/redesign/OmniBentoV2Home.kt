@@ -27,11 +27,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -67,6 +71,8 @@ import com.riccardopinato.omnicleaner.cleaner.BackgroundIndexStore
 import com.riccardopinato.omnicleaner.gallery.GalleryController
 import com.riccardopinato.omnicleaner.ui.CleanerUiState
 import com.riccardopinato.omnicleaner.ui.BentoScanRuntime
+import com.riccardopinato.omnicleaner.ui.theme.OmniActionButton
+import com.riccardopinato.omnicleaner.ui.theme.OmniTextButton
 import kotlin.math.roundToInt
 
 /**
@@ -100,6 +106,13 @@ internal fun OmniBentoV2Home(
     var selectedId by remember { mutableStateOf<String?>(null) }
     var showLibrary by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
+    val activeScan = BentoScanRuntime.activeId
+    val waitingScans = BentoScanRuntime.pending
+    val failure = BentoScanRuntime.lastFailure
+    val paused = activeScan == null && waitingScans.isNotEmpty() && !BentoScanRuntime.serviceRequested
+    LaunchedEffect(failure) {
+        if (failure != null) showQueue = true
+    }
     var showRestore by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var galleryState by remember(galleryController) { mutableStateOf(galleryController.state) }
@@ -149,6 +162,11 @@ internal fun OmniBentoV2Home(
         }
         val spec = definitions[id] ?: return
         if (spec.scan) {
+            // Inspect the queue instead of launching the service twice or opening stale results.
+            if (id == activeScan || id in waitingScans) {
+                showQueue = true
+                return
+            }
             val scanned = when (id) {
                 "storage" -> state.overview != null
                 "duplicates" -> state.duplicatesScanned
@@ -156,7 +174,7 @@ internal fun OmniBentoV2Home(
                 "folders" -> state.foldersScanned
                 else -> false
             }
-            if (scanned && BentoScanRuntime.activeId != id) onOpenTile(id)
+            if (scanned) onOpenTile(id)
             else onScanTile(id)
         } else onOpenTile(id)
     }
@@ -192,15 +210,21 @@ internal fun OmniBentoV2Home(
                         BentoV2Action(stringResource(R.string.bento_v2_reset), palette.blush, palette.legibleInk) { showRestore = true }
                     }
                 }
-                if (!editing && (BentoScanRuntime.activeId != null || BentoScanRuntime.pending.isNotEmpty())) {
+                if (!editing && (activeScan != null || waitingScans.isNotEmpty())) {
                     Row(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                            .background(palette.blue).combinedClickable(onClick = { showQueue = true })
+                            .background(palette.blue).testTag("omni_bento_queue")
+                            .combinedClickable(role = Role.Button, onClick = { showQueue = true })
                             .padding(13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(stringResource(R.string.bento_v2_scanning), color = palette.legibleInk, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(stringResource(R.string.bento_v2_queue_count, BentoScanRuntime.pending.size) + "  ›", color = palette.legibleInk, fontSize = 12.sp)
+                        val status = when {
+                            activeScan != null -> R.string.bento_v2_scanning
+                            paused -> R.string.bento_v2_paused
+                            else -> R.string.bento_v2_waiting_state
+                        }
+                        Text(stringResource(status), color = palette.legibleInk, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(stringResource(R.string.bento_v2_queue_count, waitingScans.size) + "  ›", color = palette.legibleInk, fontSize = 12.sp)
                     }
                 }
             }
@@ -283,8 +307,8 @@ internal fun OmniBentoV2Home(
                                 galleryCount = galleryState.loadedSourceCount,
                                 premium = premium,
                                 editing = editing,
-                                showScan = BentoScanRuntime.activeId == tile.id,
-                                queued = BentoScanRuntime.pending.contains(tile.id),
+                                showScan = activeScan == tile.id,
+                                queued = tile.id in waitingScans,
                                 completedAt = BentoScanRuntime.completedAt[tile.id],
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -504,23 +528,54 @@ internal fun OmniBentoV2Home(
         )
     }
     if (showQueue) {
+        // The default light primary is only 3.96:1 even on white. Keep quiet 14sp
+        // controls readable without changing shared action styles or the Home palette.
+        val queueActionInk = MaterialTheme.colorScheme.onPrimaryContainer
+        val none = stringResource(R.string.bento_v2_none)
+        val activeTitle = activeScan?.let { stringResource(definitions.getValue(it).title) } ?: none
+        val waitingTitles = waitingScans.map { stringResource(definitions.getValue(it).title) }
+        fun closeQueue() {
+            showQueue = false
+            BentoScanRuntime.dismissFailure()
+        }
         AlertDialog(
-            onDismissRequest = { showQueue = false },
+            onDismissRequest = { closeQueue() },
             title = { Text(stringResource(R.string.bento_v2_scan_queue)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.bento_v2_active, BentoScanRuntime.activeId ?: stringResource(R.string.bento_v2_none)))
-                    Text(stringResource(R.string.bento_v2_waiting, BentoScanRuntime.pending.joinToString().ifBlank { stringResource(R.string.bento_v2_none) }))
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    failure?.let { Text(it, modifier = Modifier.testTag("omni_bento_queue_failure")) }
+                    Text(stringResource(R.string.bento_v2_active, activeTitle))
+                    Text(stringResource(R.string.bento_v2_waiting, waitingTitles.joinToString().ifBlank { none }))
                     Text(stringResource(R.string.bento_v2_no_delete), fontSize = 12.sp)
                 }
             },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { showQueue = false }) { Text(stringResource(R.string.bento_v2_close)) }
+                if (paused) {
+                    OmniActionButton(
+                        onClick = {
+                            closeQueue()
+                            // Re-enter the normal access disclosure and service path. No new work is added.
+                            if (!BentoScanRuntime.serviceRequested) {
+                                BentoScanRuntime.pending.firstOrNull()?.let(onScanTile)
+                                // A synchronous retry may return the same failure without changing the effect key.
+                                showQueue = BentoScanRuntime.lastFailure != null
+                            }
+                        },
+                        modifier = Modifier.testTag("omni_bento_resume_queue"),
+                    ) { Text(stringResource(R.string.bento_v2_resume_queue)) }
+                } else {
+                    OmniTextButton(onClick = { closeQueue() }) {
+                        Text(stringResource(R.string.bento_v2_close), color = queueActionInk)
+                    }
+                }
             },
             dismissButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    BentoScanRuntime.cancel(context); showQueue = false
-                }) { Text(stringResource(R.string.bento_v2_cancel_scans)) }
+                if (activeScan != null || waitingScans.isNotEmpty()) {
+                    OmniTextButton(
+                        onClick = { BentoScanRuntime.cancel(context); closeQueue() },
+                        modifier = Modifier.testTag("omni_bento_cancel_queue"),
+                    ) { Text(stringResource(R.string.bento_v2_cancel_scans), color = queueActionInk) }
+                }
             },
         )
     }
