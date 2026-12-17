@@ -77,6 +77,8 @@ class BentoHomeNavigationInstrumentedTest {
         )
         assertEquals(16, BENTO_V2_LIBRARY.size)
         assertEquals(BENTO_V2_LIBRARY.map { it.id }.toSet(), labels.keys + cleanDetails.keys)
+        val scanner = compose.runOnIdle { BentoScanRuntime.controller(context) }
+        compose.runOnIdle { scanner.refreshAccessAndStorage() }
 
         for (tile in BENTO_V2_LIBRARY) {
             val home = compose.onNodeWithTag("omni_bento_v2_${tile.id}")
