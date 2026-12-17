@@ -511,11 +511,20 @@ done
 adb shell settings put system font_scale 1.0
 adb shell cmd uimode night no || true
 
-# Narrow layout + large text must keep all three Gallery media filters visible.
+# Gallery filters must be fully visible at an actual 360dp (160 dpi).
+# Keep the already published 150% and 200% evidence filenames stable.
 adb shell wm size 360x800
 adb shell wm density 160
-adb shell settings put system font_scale 1.5
-cat > "$OUTPUT/gallery-narrow.yaml" <<'NARROW_GALLERY'
+adb shell wm size | tr -d '\r' | tail -n 1 | grep -Ex "(Override|Physical) size: 360x800"
+adb shell wm density | tr -d '\r' | tail -n 1 | grep -Ex "(Override|Physical) density: 160"
+capture_gallery_narrow() {
+  local scale="$1" picture="$2"
+  local output="$OUTPUT/maestro-gallery-$picture"
+  adb shell settings put system font_scale "$scale"
+  test "$(adb shell settings get system font_scale | tr -d '\r')" = "$scale"
+  adb shell am force-stop "$PKG"
+  mkdir -p "$output"
+  cat > "$output/flow.yaml" <<NARROW_GALLERY
 appId: com.riccardopinato.omnicleaner.debug
 ---
 - launchApp:
@@ -533,52 +542,26 @@ appId: com.riccardopinato.omnicleaner.debug
       id: "omni_gallery_filter_videos"
     direction: DOWN
     timeout: 30000
+    visibilityPercentage: 100
 - assertVisible:
     id: "omni_gallery_filter_all"
 - assertVisible:
     id: "omni_gallery_filter_images"
 - assertVisible:
     id: "omni_gallery_filter_videos"
-- takeScreenshot: 21-gallery-360dp-large
+- takeScreenshot: $picture
 - pressKey: Back
 NARROW_GALLERY
-maestro test --test-output-dir "$OUTPUT/maestro-narrow" "$OUTPUT/gallery-narrow.yaml"
-test -s "$(find "$OUTPUT/maestro-narrow" -name 21-gallery-360dp-large.png -print -quit)"
-cp "$(find "$OUTPUT/maestro-narrow" -name 21-gallery-360dp-large.png -print -quit)" "$OUTPUT/21-gallery-360dp-large.png"
-# Accessibility: all Gallery filters must fit on a genuine 360dp screen
-# even at 200% text scale. Separate from experimental video-motion QA.
-adb shell settings put system font_scale 2.0
-cat > "$OUTPUT/gallery-200pct.yaml" <<'NARROW_GALLERY_200'
-appId: com.riccardopinato.omnicleaner.debug
----
-- launchApp:
-    clearState: false
-- scrollUntilVisible:
-    element:
-      id: "omni_bento_v2_gallery"
-    direction: DOWN
-    timeout: 30000
-    centerElement: true
-- tapOn:
-    id: "omni_bento_v2_gallery"
-- scrollUntilVisible:
-    element:
-      id: "omni_gallery_filter_videos"
-    direction: DOWN
-    timeout: 30000
-- assertVisible:
-    id: "omni_gallery_filter_all"
-- assertVisible:
-    id: "omni_gallery_filter_images"
-- assertVisible:
-    id: "omni_gallery_filter_videos"
-- takeScreenshot: 22-gallery-360dp-200pct
-- pressKey: Back
-NARROW_GALLERY_200
-maestro test --test-output-dir "$OUTPUT/maestro-200pct" "$OUTPUT/gallery-200pct.yaml"
-picture_200="$(find "$OUTPUT/maestro-200pct" -type f -name 22-gallery-360dp-200pct.png -print -quit)"
-test -n "$picture_200" && test -s "$picture_200"
-cp "$picture_200" "$OUTPUT/22-gallery-360dp-200pct.png"
+  maestro test --test-output-dir "$output" "$output/flow.yaml"
+  local screenshot
+  screenshot="$(find "$output" -type f -name "$picture.png" -print -quit)"
+  test -n "$screenshot" && test -s "$screenshot"
+  cp "$screenshot" "$OUTPUT/$picture.png"
+  echo "OMNI_GALLERY_FILTERS_VISIBLE: widthDp=360 fontScale=$scale screenshot=$picture.png"
+}
+capture_gallery_narrow 1.0 25-gallery-360dp-100pct
+capture_gallery_narrow 1.5 21-gallery-360dp-large
+capture_gallery_narrow 2.0 22-gallery-360dp-200pct
 
 # The new Bento Home must render at 360dp/200% without hiding core controls.
 cat > "$OUTPUT/home-bento-200pct.yaml" <<'NARROW_BENTO_200'
@@ -597,6 +580,9 @@ bento_200="$(find "$OUTPUT/maestro-bento-200pct" -type f -name 24-home-360dp-200
 test -n "$bento_200" && test -s "$bento_200"
 cp "$bento_200" "$OUTPUT/24-home-360dp-200pct.png"
 
+# Reuse this same verified APK, AVD and indexed moving video. Run only
+# read-only carousel actions for the five-locale accessibility evidence.
+python3 "$GITHUB_WORKSPACE/target/.github/scripts/capture-gallery-locales.py" "$OUTPUT" "${OMNI_SOURCE_SHA:?}"
 adb shell settings put system font_scale 1.0
 adb shell wm size reset
 adb shell wm density reset

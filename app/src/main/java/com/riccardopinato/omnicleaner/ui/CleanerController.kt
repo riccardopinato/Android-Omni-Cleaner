@@ -152,7 +152,9 @@ internal class CleanerController(
     private var scanJob: Job? = null
     private var cachedHydrationJob: Job? = null
     private var lastHydratedIndexAt: Long = -1L
-    private var scanGeneration = 0L
+    // A replacement manual scan must never be cancelled or credited to the Bento queue.
+    internal var scanGeneration = 0L
+        private set
     private val duplicateRecovery = DuplicateScanRecoveryStore(context)
 
     init {
