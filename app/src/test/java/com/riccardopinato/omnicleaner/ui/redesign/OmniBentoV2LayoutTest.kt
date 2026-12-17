@@ -1,5 +1,6 @@
 package com.riccardopinato.omnicleaner.ui.redesign
 
+import com.riccardopinato.omnicleaner.ui.recoveredBentoScans
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -8,6 +9,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OmniBentoV2LayoutTest {
+
+    @Test fun interruptedScanReturnsToFrontExactlyOnce() {
+        val recovered = recoveredBentoScans("large", listOf("folders", "large", "folders", "storage"))
+        assertEquals(listOf("large", "folders", "storage"), recovered)
+        assertEquals(recovered, recoveredBentoScans(null, recovered))
+    }
+
+    @Test fun recoveryAcceptsOnlyTheFourReadOnlyHomeAnalyses() {
+        val actions = BENTO_V2_LIBRARY.map { it.id } + listOf("", "delete", "unknown")
+        assertEquals(listOf("storage", "duplicates", "large", "folders"), recoveredBentoScans("trash", actions))
+        assertEquals(BENTO_V2_LIBRARY.filter { it.scan }.map { it.id }, recoveredBentoScans(null, actions))
+        assertTrue(recoveredBentoScans("gallery", listOf("privacy", "review", "trash")).isEmpty())
+    }
 
     @Test fun positionalPaletteIsIndependentOfFeatureIdentity() {
         val tiles = (0 until 6).map { BentoV2Tile("feature-$it", 1, 1) }
