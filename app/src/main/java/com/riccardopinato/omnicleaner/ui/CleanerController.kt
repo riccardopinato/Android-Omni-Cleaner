@@ -460,6 +460,10 @@ internal class CleanerController(
         )
     }
 
+    /** Main-thread view of the execution, not of its possibly not-yet-published UI state. */
+    internal fun scanJobFor(generation: Long): Job? =
+        scanJob?.takeIf { generation == scanGeneration }
+
     fun cancelScan() {
         scanGeneration++
         scanJob?.cancel()
