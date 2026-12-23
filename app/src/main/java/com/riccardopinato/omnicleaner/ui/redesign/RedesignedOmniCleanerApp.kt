@@ -687,12 +687,15 @@ private fun OmniDetailFrame(
     content: @Composable () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        Button(
+        // Navigation is tertiary; primary styling belongs to the task CTA.
+        // Keep the 48dp target and existing UI-test semantics stable.
+        TextButton(
             onClick = onBack,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                .height(48.dp)
                 .testTag("omni_home_back"),
         ) {
-            Text("‹  " + stringResource(R.string.nav_back))
+            Text("‹  " + stringResource(R.string.nav_back), color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
         Box(modifier = Modifier.weight(1f)) {
             content()
