@@ -563,6 +563,53 @@ capture_gallery_narrow 1.0 25-gallery-360dp-100pct
 capture_gallery_narrow 1.5 21-gallery-360dp-large
 capture_gallery_narrow 2.0 22-gallery-360dp-200pct
 
+# Verify the real, tappable Back affordance at 360dp / 150% in both themes.
+# Keep the release and existing Gallery/200%-Home gates independent.
+capture_detail_back() {
+  local mode="$1" theme="$2" picture="detail-back-360dp-150pct-$2"
+  local output="$OUTPUT/maestro-$picture" screenshot
+  adb shell settings put system font_scale 1.5
+  test "$(adb shell settings get system font_scale | tr -d '\r')" = "1.5"
+  adb shell cmd uimode night "$mode"
+  adb shell cmd uimode night | tr -d '\r' | grep -Eq ": $mode$"
+  adb shell am force-stop "$PKG"
+  mkdir -p "$output"
+  cat > "$output/flow.yaml" <<BACK_FLOW
+appId: com.riccardopinato.omnicleaner.debug
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible: "Omni Cleaner"
+    timeout: 90000
+- scrollUntilVisible:
+    element:
+      id: "omni_bento_v2_review"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: "omni_bento_v2_review"
+- assertVisible:
+    id: "omni_home_back"
+- takeScreenshot: $picture
+- tapOn:
+    id: "omni_home_back"
+- assertVisible:
+    id: "omni_bento_v2_editor_toggle"
+BACK_FLOW
+  maestro test --test-output-dir "$output" "$output/flow.yaml"
+  screenshot="$(find "$output" -type f -name "$picture.png" -print -quit)"
+  test -n "$screenshot" && test -s "$screenshot"
+  cp "$screenshot" "$OUTPUT/$picture.png"
+  echo "OMNI_DETAIL_BACK_VISIBLE_AND_WORKS theme=$theme widthDp=360 fontScale=1.5 screenshot=$picture.png"
+}
+capture_detail_back no light
+capture_detail_back yes dark
+adb shell cmd uimode night no
+adb shell settings put system font_scale 2.0
+adb shell am force-stop "$PKG"
+
 # The new Bento Home must render at 360dp/200% without hiding core controls.
 cat > "$OUTPUT/home-bento-200pct.yaml" <<'NARROW_BENTO_200'
 appId: com.riccardopinato.omnicleaner.debug
