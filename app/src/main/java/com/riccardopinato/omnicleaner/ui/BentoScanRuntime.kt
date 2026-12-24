@@ -18,13 +18,13 @@ import androidx.compose.runtime.snapshotFlow
 import com.riccardopinato.omnicleaner.MainActivity
 import com.riccardopinato.omnicleaner.R
 import com.riccardopinato.omnicleaner.localization.AppLanguage
+import com.riccardopinato.omnicleaner.cleaner.StorageAccess
 import com.riccardopinato.omnicleaner.cleaner.StorageInventoryRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -162,25 +162,45 @@ internal object BentoScanRuntime {
         serviceRequested = true
         processing = scope.launch {
             while (isActive && pending.isNotEmpty()) {
-                // Suspend until a manually started scan finishes; no polling wakeups.
-                if (scanner.state.scanning) {
-                    snapshotFlow { scanner.state.scanning }.first { !it }
+                // Wait for the actual job, including a manual scan not yet reflected in UI.
+                // Recheck because a manual scan may have been replaced while awaiting it.
+                while (isActive) {
+                    val running = scanner.scanJobFor(scanner.scanGeneration)?.takeIf { it.isActive } ?: break
+                    running.join()
                 }
+                if (!isActive) break
                 val id = pending.firstOrNull() ?: break
+                // Permission or shared storage can disappear while queued (including
+                // while waiting for a manual analysis). Check before consuming the ID.
+                val capability = StorageAccess.capabilityHealth(service)
+                if (capability != scanner.state.storageCapability) {
+                    scanner.refreshAccessAndStorage()
+                }
+                if (!capability.deepScanAvailable || !scanner.state.hasBroadAccess) {
+                    lastFailure = AppLanguage.wrap(service).getString(
+                        if (capability.canRequestDeepAccess) R.string.bg_scan_permission_missing
+                        else R.string.standard_cleaning_unavailable,
+                    )
+                    // Keep the FIFO in memory and on disk. Only an explicit resume
+                    // through Home may retry after access returns.
+                    break
+                }
                 pending = pending.drop(1)
                 activeId = id
                 persist(service)
                 service.updateNotice(id, pending.size, scanner.state.indexedFilesChecked)
+                val priorGeneration = scanner.scanGeneration
                 when (id) {
                     "storage" -> scanner.scanOverview()
                     "duplicates" -> scanner.scanDuplicates()
                     "large" -> scanner.scanBigFiles()
                     "folders" -> scanner.scanFolders()
                 }
-                ownedGeneration = scanner.scanGeneration
-                // CleanerController.runScan launches on Main.immediate, so the
-                // mutableState is already set when we return from the scan call.
-                // Observe transitions rather than waking once per 850ms.
+                ownedGeneration = scanner.scanGeneration.takeIf { it != priorGeneration }
+                val execution = ownedGeneration?.let(scanner::scanJobFor)
+                // Nested Main.immediate launches can queue their first execution
+                // until this coroutine suspends. Observe progress for the notice,
+                // but never use a snapshot of the UI's "scanning" flag to finish.
                 val noticeJob = launch {
                     snapshotFlow { scanner.state.indexedFilesChecked to scanner.state.scanning }
                         .distinctUntilChanged()
@@ -189,14 +209,13 @@ internal object BentoScanRuntime {
                         }
                 }
                 try {
-                    if (scanner.state.scanning) {
-                        snapshotFlow { scanner.state.scanning }.first { !it }
-                    }
+                    execution?.join()
                 } finally {
                     noticeJob.cancel()
                 }
                 if (activeId != id) break // explicit user cancellation
-                if (scanner.scanGeneration == ownedGeneration &&
+                if (execution != null && !execution.isCancelled &&
+                    scanner.scanGeneration == ownedGeneration &&
                     scanner.state.error == null && isComplete(id, scanner.state)
                 ) {
                     completedAt = completedAt + (id to System.currentTimeMillis())

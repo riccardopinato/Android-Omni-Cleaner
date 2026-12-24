@@ -100,7 +100,11 @@ def flow(case, labels):
     options = {"text": exact(labels["audit_gallery_options"])}
     steps = [
         *open_gallery(),
-        scroll(filter_selector("videos")),
+        # A clipped Compose tag may be reported as 100% visible while its
+        # label is still below the scroll viewport (FR/light at 360dp/150%).
+        # Center the actual label first; all three IDs and labels must still
+        # fit simultaneously before capturing this viewport.
+        scroll({"text": exact(labels[FILTERS["videos"]], selected=True)}, center=True),
         # Compose test tags and text need not share one node. Assert both
         # on this same viewport, without scrolling between the assertions.
         *({"assertVisible": filter_selector(k)} for k in FILTERS),

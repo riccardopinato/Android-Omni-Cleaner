@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -184,6 +185,9 @@ fun RedesignedOmniCleanerApp(
     val activeDetail = OmniDetailRoute.entries.firstOrNull {
         it.name == detailName && it.parent == destination
     }
+    // Home is removed while a tool is open. Keep only the scroll position
+    // above the destination switch (including across Activity recreation).
+    val homeListState = rememberLazyListState()
     val cleanSelectionState = remember { CleanupSelectionUiState() }
     val privacyWorkflow = remember { ExifWorkflowState() }
     val workflowScope = rememberCoroutineScope()
@@ -402,6 +406,7 @@ fun RedesignedOmniCleanerApp(
                             premium = entitlement.isPremium,
                             dark = darkTheme,
                             modifier = Modifier.fillMaxSize(),
+                            listState = homeListState,
                             onOpenSettings = { showSettings = true },
                             onRefresh = controller::refreshAccessAndStorage,
                             onEnableDeepClean = { showDeepAccessDisclosure = true },
