@@ -7,6 +7,8 @@ For the RC2-specific All files declaration, evidence-video instructions and
 SAF alternative matrix, use [Storage permission policy](../STORAGE_PERMISSION_POLICY.md).
 This older SDK/monetization walkthrough is not a second declaration.
 
+RC2 storage scope rechecked against `main@c0537f31f786de7e34464df581853c2473f438cc` (24 December 2026); the manifest and Gradle inputs are unchanged. See Storage permission policy for the queued-scan boundary; physical and Play checks remain open.
+
 ## 1. Effective source inputs (recheck merged release AAB)
 
 | Evidence in inspected source | Intended functionality | Mandatory assessment before Play |

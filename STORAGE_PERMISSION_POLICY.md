@@ -1,6 +1,6 @@
 # Storage permission policy — MAXI STEP 4
 
-Reviewed: 2026-12-17 (source-only, RC2 `f9d5773fa46e71ec60aea154772720fc6631250a`)
+Reviewed: 2026-12-24 (source-only, RC2 main `c0537f31f786de7e34464df581853c2473f438cc`)
 
 ## Product decision
 
@@ -37,7 +37,7 @@ Deep Cleaning is the shared-storage filesystem analysis lane, limited to accessi
 On Android 11+ this lane may require `MANAGE_EXTERNAL_STORAGE` because its core
 user-facing purpose is repeated on-device storage analysis across many directories.
 The permission is requested only after the user explicitly chooses to enable Deep
-Cleaning.
+Cleaning. The queued Bento scan rechecks access and primary storage availability before consuming a pending item. When denied or unmounted, the pending item is preserved and requires explicit resume; this is not evidence that an already-running scan survives permission revocation.
 
 Google Play approval is **not assumed**. The declaration strategy maps Deep
 Cleaning to the permitted **file management / maintenance** use: the app's core

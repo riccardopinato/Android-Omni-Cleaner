@@ -24,6 +24,22 @@ adb shell cmd uimode night no || true
 adb install -r -t "$APK_PATH"
 adb shell appops set "$PKG" MANAGE_EXTERNAL_STORAGE allow || true
 
+# Back restores the user's Home scroll. Assert the real Home first, then
+# intentionally reset scroll for existing captures that start at the header.
+cat > "$OUTPUT/restore-home-header.yaml" <<'HOME_HEADER'
+appId: com.riccardopinato.omnicleaner.debug
+---
+- assertVisible:
+    id: "omni_color_bento_home"
+- scrollUntilVisible:
+    element:
+      id: "omni_bento_v2_editor_toggle"
+    direction: UP
+    timeout: 30000
+- assertVisible:
+    id: "omni_bento_v2_editor_toggle"
+HOME_HEADER
+
 cat > "$OUTPUT/visual-capture.yaml" <<'FLOW'
 appId: com.riccardopinato.omnicleaner.debug
 ---
@@ -60,8 +76,7 @@ appId: com.riccardopinato.omnicleaner.debug
     id: "omni_clean_detail_review"
 - takeScreenshot: 02-clean
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 - scrollUntilVisible:
     element:
       id: "omni_bento_v2_gallery"
@@ -73,8 +88,7 @@ appId: com.riccardopinato.omnicleaner.debug
 - assertVisible: "Gallery cleaner"
 - takeScreenshot: 03-gallery
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 - scrollUntilVisible:
     element:
       id: "omni_bento_v2_privacy"
@@ -87,8 +101,7 @@ appId: com.riccardopinato.omnicleaner.debug
     id: "omni_home_back"
 - takeScreenshot: 04-privacy
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 - scrollUntilVisible:
     element:
       id: "omni_bento_v2_pro"
@@ -100,8 +113,7 @@ appId: com.riccardopinato.omnicleaner.debug
 - assertVisible: "Restore purchase"
 - takeScreenshot: 05-pro
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 FLOW
 
 maestro test --test-output-dir "$OUTPUT/maestro" "$OUTPUT/visual-capture.yaml"
@@ -141,8 +153,7 @@ appId: com.riccardopinato.omnicleaner.debug
     id: "omni_clean_detail_duplicates"
 - takeScreenshot: 06-clean-duplicates
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 - scrollUntilVisible:
     element:
       id: "omni_bento_v2_filters"
@@ -155,8 +166,7 @@ appId: com.riccardopinato.omnicleaner.debug
     id: "omni_clean_detail_filters"
 - takeScreenshot: 07-clean-filters
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 - scrollUntilVisible:
     element:
       id: "omni_bento_v2_privacy"
@@ -169,8 +179,7 @@ appId: com.riccardopinato.omnicleaner.debug
     id: "omni_home_back"
 - takeScreenshot: 08-privacy-quick
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 - scrollUntilVisible:
     element:
       id: "omni_bento_v2_privacyBatch"
@@ -182,8 +191,7 @@ appId: com.riccardopinato.omnicleaner.debug
 - assertVisible: "Choose photo folder"
 - takeScreenshot: 09-privacy-batch
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 - scrollUntilVisible:
     element:
       id: "omni_bento_v2_pro"
@@ -195,8 +203,7 @@ appId: com.riccardopinato.omnicleaner.debug
 - assertVisible: "Restore purchase"
 - takeScreenshot: 10-pro-manage
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 - scrollUntilVisible:
     element:
       id: "omni_bento_v2_intelligence"
@@ -213,8 +220,7 @@ appId: com.riccardopinato.omnicleaner.debug
     timeout: 120000
 - takeScreenshot: 12-storage-intelligence
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 # The Bento tile may be only partially inside the viewport while its
 # testTag is still in the semantics tree. Scroll to its visible *label* and
 # tap that label, matching the dedicated Gallery Pro read-only journey.
@@ -234,8 +240,7 @@ appId: com.riccardopinato.omnicleaner.debug
     timeout: 30000
 - takeScreenshot: 13-gallery-pro
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 - scrollUntilVisible:
     element:
       id: "omni_bento_v2_review"
@@ -248,8 +253,7 @@ appId: com.riccardopinato.omnicleaner.debug
     id: "omni_review_center"
 - takeScreenshot: 14-review-center
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 DETAIL_FLOW
 # Synthetic, disposable emulator fixture to verify a *nonempty* visual
 # storage map. The first five screenshots are captured before this is created.
@@ -459,8 +463,7 @@ appId: com.riccardopinato.omnicleaner.debug
     id: "omni_bento_v2_review"
 - takeScreenshot: 17-clean-dark-large
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 - scrollUntilVisible:
     element:
       id: "omni_bento_v2_gallery"
@@ -471,8 +474,7 @@ appId: com.riccardopinato.omnicleaner.debug
     id: "omni_bento_v2_gallery"
 - takeScreenshot: 18-gallery-dark-large
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 - scrollUntilVisible:
     element:
       id: "omni_bento_v2_privacy"
@@ -483,8 +485,7 @@ appId: com.riccardopinato.omnicleaner.debug
     id: "omni_bento_v2_privacy"
 - takeScreenshot: 19-privacy-dark-large
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 - scrollUntilVisible:
     element:
       id: "omni_bento_v2_pro"
@@ -495,8 +496,7 @@ appId: com.riccardopinato.omnicleaner.debug
     id: "omni_bento_v2_pro"
 - takeScreenshot: 20-pro-dark-large
 - pressKey: Back
-- assertVisible:
-    id: "omni_bento_v2_editor_toggle"
+- runFlow: restore-home-header.yaml
 DARK_LARGE
 mkdir -p "$OUTPUT/maestro-dark-large"
 maestro test --test-output-dir "$OUTPUT/maestro-dark-large" "$OUTPUT/dark-large-capture.yaml"
@@ -562,6 +562,60 @@ NARROW_GALLERY
 capture_gallery_narrow 1.0 25-gallery-360dp-100pct
 capture_gallery_narrow 1.5 21-gallery-360dp-large
 capture_gallery_narrow 2.0 22-gallery-360dp-200pct
+
+# Verify the real, tappable Back affordance at 360dp / 150% in both themes.
+# Keep the release and existing Gallery/200%-Home gates independent.
+capture_detail_back() {
+  local mode="$1" theme="$2" picture="detail-back-360dp-150pct-$2"
+  local output="$OUTPUT/maestro-$picture" screenshot
+  adb shell settings put system font_scale 1.5
+  test "$(adb shell settings get system font_scale | tr -d '\r')" = "1.5"
+  adb shell cmd uimode night "$mode"
+  adb shell cmd uimode night | tr -d '\r' | grep -Eq ": $mode$"
+  adb shell am force-stop "$PKG"
+  mkdir -p "$output"
+  cat > "$output/flow.yaml" <<BACK_FLOW
+appId: com.riccardopinato.omnicleaner.debug
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible: "Omni Cleaner"
+    timeout: 90000
+- scrollUntilVisible:
+    element:
+      id: "omni_bento_v2_review"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: "omni_bento_v2_review"
+- assertVisible:
+    id: "omni_home_back"
+- takeScreenshot: $picture
+- tapOn:
+    id: "omni_home_back"
+- assertVisible:
+    id: "omni_color_bento_home"
+- scrollUntilVisible:
+    element:
+      id: "omni_bento_v2_editor_toggle"
+    direction: UP
+    timeout: 30000
+- assertVisible:
+    id: "omni_bento_v2_editor_toggle"
+BACK_FLOW
+  maestro test --test-output-dir "$output" "$output/flow.yaml"
+  screenshot="$(find "$output" -type f -name "$picture.png" -print -quit)"
+  test -n "$screenshot" && test -s "$screenshot"
+  cp "$screenshot" "$OUTPUT/$picture.png"
+  echo "OMNI_DETAIL_BACK_VISIBLE_AND_WORKS theme=$theme widthDp=360 fontScale=1.5 screenshot=$picture.png"
+}
+capture_detail_back no light
+capture_detail_back yes dark
+adb shell cmd uimode night no
+adb shell settings put system font_scale 2.0
+adb shell am force-stop "$PKG"
 
 # The new Bento Home must render at 360dp/200% without hiding core controls.
 cat > "$OUTPUT/home-bento-200pct.yaml" <<'NARROW_BENTO_200'

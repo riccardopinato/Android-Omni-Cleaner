@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -184,6 +185,9 @@ fun RedesignedOmniCleanerApp(
     val activeDetail = OmniDetailRoute.entries.firstOrNull {
         it.name == detailName && it.parent == destination
     }
+    // Home is removed while a tool is open. Keep only the scroll position
+    // above the destination switch (including across Activity recreation).
+    val homeListState = rememberLazyListState()
     val cleanSelectionState = remember { CleanupSelectionUiState() }
     val privacyWorkflow = remember { ExifWorkflowState() }
     val workflowScope = rememberCoroutineScope()
@@ -402,6 +406,7 @@ fun RedesignedOmniCleanerApp(
                             premium = entitlement.isPremium,
                             dark = darkTheme,
                             modifier = Modifier.fillMaxSize(),
+                            listState = homeListState,
                             onOpenSettings = { showSettings = true },
                             onRefresh = controller::refreshAccessAndStorage,
                             onEnableDeepClean = { showDeepAccessDisclosure = true },
@@ -687,12 +692,15 @@ private fun OmniDetailFrame(
     content: @Composable () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        Button(
+        // Navigation is tertiary; primary styling belongs to the task CTA.
+        // Keep the 48dp target and existing UI-test semantics stable.
+        TextButton(
             onClick = onBack,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                .height(48.dp)
                 .testTag("omni_home_back"),
         ) {
-            Text("‹  " + stringResource(R.string.nav_back))
+            Text("‹  " + stringResource(R.string.nav_back), color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
         Box(modifier = Modifier.weight(1f)) {
             content()
