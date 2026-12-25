@@ -7,14 +7,14 @@ For the RC2-specific All files declaration, evidence-video instructions and
 SAF alternative matrix, use [Storage permission policy](../STORAGE_PERMISSION_POLICY.md).
 This older SDK/monetization walkthrough is not a second declaration.
 
-RC2 storage scope rechecked against `main@c0537f31f786de7e34464df581853c2473f438cc` (24 December 2026); the manifest and Gradle inputs are unchanged. See Storage permission policy for the queued-scan boundary; physical and Play checks remain open.
+RC2 storage scope rechecked against `main@0e95fbf827d11eab4a064a66e7e50dc6cad156b2` (25 December 2026); the manifest and Gradle inputs are unchanged. See Storage permission policy for the queued-scan boundary; physical and Play checks remain open.
 
 ## 1. Effective source inputs (recheck merged release AAB)
 
 | Evidence in inspected source | Intended functionality | Mandatory assessment before Play |
 | --- | --- | --- |
-| `MANAGE_EXTERNAL_STORAGE` | Optional Deep Cleaning full file/folder analysis | Demonstrate core use, user-invoked opt-in and lack of practical SAF-only alternative; submit Google Play All files access declaration if this permission is retained. Otherwise remove from final build after evaluating functionality. |
-| `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED` | Photo/video review, selected media | Verify system Photo Picker and Android 14+ partial-access flows; justify any broad photos/videos permission with primary use and declaration if Play asks. |
+| `MANAGE_EXTERNAL_STORAGE` | Optional Deep Cleaning analysis of accessible shared files/folders | Demonstrate core use, user-invoked opt-in and lack of practical SAF-only alternative; submit Google Play All files access declaration if this permission is retained. Otherwise remove from final build after evaluating functionality. |
+| `READ_MEDIA_IMAGES`, `READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED` | Photo/video review, selected media | Verify system Photo Picker and Android 14+ partial-access flows; justify any retained broad photos/videos permission as required for core functionality and submit the applicable Play declaration. |
 | `READ_EXTERNAL_STORAGE` maxSdk 32; `WRITE_EXTERNAL_STORAGE` maxSdk 29 | Historical Android storage behavior | Check merged manifest and legacy-device behavior; do not claim current broad access from legacy flags. |
 | `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_DATA_SYNC` | `BentoScanService` declares `foregroundServiceType="dataSync"` | Verify whether long scanning truly qualifies for `dataSync`, user-initiated visible flow, notification, stop/cancel and duration restrictions. Produce Play FGS form and video for the final candidate. |
 | `POST_NOTIFICATIONS` | Foreground/long-running operations | Verify just-in-time request, refusal handling and Android 13+ behavior. |
@@ -24,6 +24,8 @@ RC2 storage scope rechecked against `main@c0537f31f786de7e34464df581853c2473f438
 **No permission is considered Google-approved by this document.**
 
 ## 2. Ads and monetization behavior seen in source
+
+Use Google demo ad units, verified test-device mode, or disable ads before any QA, including Play test tracks; never generate live ad impressions or clicks. Confirm production configuration separately without intentional live traffic.
 
 - Gradle direct SDKs: Google Mobile Ads `play-services-ads:25.5.0`, UMP `4.0.0`, Play Billing `9.1.0`. Verify transitive SDKs on exact AAB.
 - Debug uses Google test AdMob IDs. Release only enables Ads when all production IDs are injected; do not expose live IDs in repo.

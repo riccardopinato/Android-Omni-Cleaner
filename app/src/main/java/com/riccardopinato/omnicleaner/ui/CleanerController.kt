@@ -111,6 +111,14 @@ internal data class CleanerUiState(
         }
 }
 
+/** Detached progress/error callbacks belong to one execution generation. */
+internal fun CleanerUiState.updateIfCurrentScan(
+    currentGeneration: Long,
+    operationGeneration: Long,
+    update: (CleanerUiState) -> CleanerUiState,
+): CleanerUiState =
+    if (scanning && currentGeneration == operationGeneration) update(this) else this
+
 private inline fun <T> List<T>.filterByExtension(
     extension: String?,
     extensionOf: (T) -> String,
@@ -242,7 +250,7 @@ internal class CleanerController(
     }
 
     fun refreshPersistentIndex() =
-        runScan(uiContext.getString(R.string.refresh_storage_index)) {
+        runScan(uiContext.getString(R.string.refresh_storage_index)) { operationGeneration ->
             val root = StorageAccess.primaryRoot()
             StorageInventoryRepository.snapshot(
                 root = root,
@@ -250,9 +258,7 @@ internal class CleanerController(
                 onProgress = { checked, _ ->
                     if (checked % 512 == 0) {
                         scope.launch {
-                            if (state.scanning) {
-                                state = state.copy(indexedFilesChecked = checked)
-                            }
+                            publishScanUpdate(operationGeneration) { it.copy(indexedFilesChecked = checked) }
                         }
                     }
                 },
@@ -264,15 +270,15 @@ internal class CleanerController(
     fun runPhysicalPerformanceBenchmark() {
         if (!BuildConfig.DEBUG) return
         val benchmarkLabel = uiContext.getString(R.string.performance_benchmark_running)
-        runScan(benchmarkLabel) {
+        runScan(benchmarkLabel) { operationGeneration ->
             state = state.copy(performanceBenchmark = null)
             val benchmark = PhysicalPerformanceBenchmark(context)
             val result = benchmark.run(
                 root = StorageAccess.primaryRoot(),
                 onPhase = { phase ->
                     scope.launch {
-                        if (state.scanning) {
-                            state = state.copy(
+                        publishScanUpdate(operationGeneration) {
+                            it.copy(
                                 currentOperation = benchmarkLabel + " · " + phase.replace('_', ' '),
                                 indexedFilesChecked = 0,
                             )
@@ -282,9 +288,7 @@ internal class CleanerController(
                 onProgress = { checked ->
                     if (checked == 1 || checked % 128 == 0) {
                         scope.launch {
-                            if (state.scanning) {
-                                state = state.copy(indexedFilesChecked = checked)
-                            }
+                            publishScanUpdate(operationGeneration) { it.copy(indexedFilesChecked = checked) }
                         }
                     }
                 },
@@ -383,11 +387,10 @@ internal class CleanerController(
         scanDuplicates()
     }
 
-    fun scanDuplicates() = runScan(uiContext.getString(R.string.module_duplicates)) {
+    fun scanDuplicates() = runScan(uiContext.getString(R.string.module_duplicates)) { operationGeneration ->
         val selectedExtension = state.fileExtensionFilter
         val mode = state.duplicateScanMode
         val root = StorageAccess.primaryRoot()
-        val operationGeneration = scanGeneration
         val preview = ArrayList<DuplicateGroup>()
         var lastPreviewPublish = 0L
         state = state.copy(
@@ -471,14 +474,19 @@ internal class CleanerController(
         state = state.copy(scanning = false, currentOperation = null)
     }
 
-    private fun runScan(label: String, block: suspend () -> Unit) {
+    private fun publishScanUpdate(operationGeneration: Long, update: (CleanerUiState) -> CleanerUiState) {
+        state = state.updateIfCurrentScan(scanGeneration, operationGeneration, update)
+    }
+
+    private fun runScan(label: String, block: suspend (Long) -> Unit) {
         if (!state.hasBroadAccess) {
             state = state.copy(error = uiContext.getString(R.string.deep_cleaning_access_required))
             return
         }
-        scanJob?.cancel()
         val generation = ++scanGeneration
+        scanJob?.cancel()
         scanJob = scope.launch {
+            if (generation != scanGeneration) return@launch
             StorageInventoryRepository.beginUserScan()
             state = state.copy(
                 scanning = true,
@@ -489,11 +497,11 @@ internal class CleanerController(
                 error = null,
             )
             try {
-                block()
+                block(generation)
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Throwable) {
-                state = state.copy(error = uiContext.getString(R.string.scan_error))
+                publishScanUpdate(generation) { it.copy(error = uiContext.getString(R.string.scan_error)) }
             } finally {
                 StorageInventoryRepository.endUserScan()
                 if (generation == scanGeneration) {

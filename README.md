@@ -26,7 +26,7 @@ The recovered cleaner, safety model, monetization architecture, redesigned shell
 - Android native Kotlin + Jetpack Compose
 - local-first cleaning
 - Standard Cleaning usable without All files access
-- optional Deep Cleaning for full-device analysis where Android supports it
+- optional Deep Cleaning for accessible shared-storage analysis where Android supports it
 - safe/reversible cleanup before maximum deletion
 - monetizable Free/Pro architecture
 - one-time donor product id: `premium_unlock`

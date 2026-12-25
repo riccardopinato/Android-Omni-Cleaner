@@ -1,6 +1,6 @@
 # Storage permission policy — MAXI STEP 4
 
-Reviewed: 2026-12-24 (source-only, RC2 main `c0537f31f786de7e34464df581853c2473f438cc`)
+Reviewed: 2026-12-25 (source-only, RC2 main `0e95fbf827d11eab4a064a66e7e50dc6cad156b2`)
 
 ## Product decision
 
@@ -82,8 +82,11 @@ approval, MediaStore/SAF device behavior and OEM behavior stay open.
 on-device shared-file maintenance utility. When the user explicitly enables Deep
 Cleaning, it inventories accessible shared folders to identify large files,
 duplicate files across directories, and folder-maintenance candidates for user
-review. It does not need broad access for Gallery or for individually selected
-EXIF files. Denying broad access leaves Standard Cleaning available. Broad
+review. MediaStore cannot provide this general inventory of non-media folders;
+SAF grants access to selected files and subtrees and cannot select the primary
+storage or Download root on Android 11+. This limits cross-directory inventory
+and duplicate comparison outside the granted trees. It does not need broad
+access for Gallery or for individually selected EXIF files. Denying broad access leaves Standard Cleaning available. Broad
 access does not grant every path and is not authorization to delete. If this
 cross-directory feature is not accepted by Play as core file maintenance, use
 the scoped-only product path and omit the permission after separate approval.
@@ -103,7 +106,7 @@ disclosure and system grant; (4) read-only Deep review locating both synthetic
 paths; (5) revoke and reopen the same flow, with no new broad scan and Standard
 still accessible. Record Android/OEM/SHA and outcomes; stop at review, never
 delete files for this recording. Additional read-only checks: excluded paths,
-provider-denied grant and mobile ads/consent disabled for QA. Real deletion,
+provider-denied grant and no live AdMob traffic in QA (demo IDs or ads disabled). Real deletion,
 restore, FGS declaration and media permissions remain separate release checks.
 
 ## Current official policy basis
