@@ -1,6 +1,6 @@
 # Storage permission policy — MAXI STEP 4
 
-Reviewed: 2026-10-14
+Reviewed: 2026-12-25 (source-only, RC2 main `0e95fbf827d11eab4a064a66e7e50dc6cad156b2`)
 
 ## Product decision
 
@@ -14,7 +14,7 @@ Examples:
 - Gallery Cleaner through MediaStore, including Android 14+ Selected Photos Access;
 - EXIF Privacy through user-selected SAF trees;
 - manual maintenance flows;
-- app-local Safe Trash management.
+- scoped cleanup paths; this is not broad access to the shared Safe Trash payload.
 
 The app must not ask for All files access at first launch merely to make these
 scoped features work.
@@ -26,7 +26,7 @@ selection flow. It is never upgraded to "full access" in app state.
 
 ### Deep Cleaning
 
-Deep Cleaning is the full-device filesystem analysis lane:
+Deep Cleaning is the shared-storage filesystem analysis lane, limited to accessible paths:
 - storage overview;
 - empty/small folders;
 - large files;
@@ -37,7 +37,7 @@ Deep Cleaning is the full-device filesystem analysis lane:
 On Android 11+ this lane may require `MANAGE_EXTERNAL_STORAGE` because its core
 user-facing purpose is repeated on-device storage analysis across many directories.
 The permission is requested only after the user explicitly chooses to enable Deep
-Cleaning.
+Cleaning. The queued Bento scan rechecks access and primary storage availability before consuming a pending item. When denied or unmounted, the pending item is preserved and requires explicit resume; this is not evidence that an already-running scan survives permission revocation.
 
 Google Play approval is **not assumed**. The declaration strategy maps Deep
 Cleaning to the permitted **file management / maintenance** use: the app's core
@@ -65,20 +65,57 @@ capability for the reconstructed donor behavior and are requested together, just
 4. Well-known top-level user folders such as DCIM, Download, Documents, Pictures,
    Music and Movies are never removed as empty-folder candidates.
 5. Media use Android's system trash request.
-6. Small non-media files may enter app-private Safe Trash only after revalidation.
+6. Eligible non-media files may enter the hidden shared-storage Safe Trash only after revalidation. It is not private app storage, can survive uninstall, and does not by itself reclaim bytes.
 7. Large non-media files have no permanent-delete fallback.
 8. Thumbnail deletion requires size + modified time + SHA-256 to remain unchanged.
 9. App residues remain review-only where package visibility makes uninstall state ambiguous.
 10. Moving an item to Safe Trash or Android trash is **not** reported as bytes already freed.
     Only actual deletion may be counted as reclaimed bytes.
 
+## RC2 — Play Console All files access draft (not submitted)
+
+**Candidate scope.** Main reference above, `com.riccardopinato.omnicleaner`
+`1.0.0-rc2` (15), target 36. Repeat on the exact signed release manifest;
+approval, MediaStore/SAF device behavior and OEM behavior stay open.
+
+**Candidate declaration text (review before submitting).** Omni Cleaner is an
+on-device shared-file maintenance utility. When the user explicitly enables Deep
+Cleaning, it inventories accessible shared folders to identify large files,
+duplicate files across directories, and folder-maintenance candidates for user
+review. MediaStore cannot provide this general inventory of non-media folders;
+SAF grants access to selected files and subtrees and cannot select the primary
+storage or Download root on Android 11+. This limits cross-directory inventory
+and duplicate comparison outside the granted trees. It does not need broad
+access for Gallery or for individually selected EXIF files. Denying broad access leaves Standard Cleaning available. Broad
+access does not grant every path and is not authorization to delete. If this
+cross-directory feature is not accepted by Play as core file maintenance, use
+the scoped-only product path and omit the permission after separate approval.
+
+| Capability / alternative | What RC2 source supports | Boundary |
+| --- | --- | --- |
+| MediaStore | Existing scoped Gallery/media lookup and system trash confirmation | Not a general inventory of arbitrary non-media folders or metadata paths. |
+| SAF selected file / folder | Existing EXIF selection and named coverage scan for user-granted trees; read-only fallback when the provider will not persist write access | Per-URI/granted subtree; on Android 11+ root and Download root selection are restricted, and not all folders/providers can be persisted. Do not frame repeated grants as permission to scan across all folders. |
+| All files access (Android 11+) | `StorageAccess` checks platform state and mounted primary storage. `StorageCapability` leaves Standard available when denied. Broad primary inventory adds accessible cross-folder file analysis. | Other apps’ private data and inaccessible roots stay out. Secondary/provider coverage is not assumed. No permission approval or full-device coverage claimed. |
+| Android 10 / older | API 29 remains scoped; API <=28 uses the legacy read+write capability | Legacy flags are not a substitute for the API 30+ grant. |
+
+**Video/evidence script (not performed).** On an isolated QA device, verify
+package/version, grant state and test with synthetic duplicate non-media
+documents in two accessible shared folders. Capture: (1) Standard entry with
+grant denied; (2) actual MediaStore and SAF scoped alternatives; (3) user-tapped
+disclosure and system grant; (4) read-only Deep review locating both synthetic
+paths; (5) revoke and reopen the same flow, with no new broad scan and Standard
+still accessible. Record Android/OEM/SHA and outcomes; stop at review, never
+delete files for this recording. Additional read-only checks: excluded paths,
+provider-denied grant and no live AdMob traffic in QA (demo IDs or ads disabled). Real deletion,
+restore, FGS declaration and media permissions remain separate release checks.
+
 ## Current official policy basis
 
 Android Developers — Manage all files on a storage device:
 https://developer.android.com/training/data-storage/manage-all-files
 
-Android Developers — Data and file storage overview:
-https://developer.android.com/training/data-storage
+Android Developers — Storage Access Framework documents and tree restrictions:
+https://developer.android.com/training/data-storage/shared/documents-files
 
 Google Play — All files access permission:
 https://support.google.com/googleplay/android-developer/answer/10467955
