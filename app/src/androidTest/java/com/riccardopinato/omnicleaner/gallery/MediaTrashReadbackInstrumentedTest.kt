@@ -79,6 +79,35 @@ class MediaTrashReadbackInstrumentedTest {
             assertTrue(MediaStoreHelper.isCurrentMediaMatch(resolver, uri, 4L, name))
             assertEquals(false, MediaStoreHelper.isCurrentMediaMatch(resolver, uri, 5L, name))
             assertEquals(false, MediaStoreHelper.isCurrentMediaMatch(resolver, uri, 4L, "replaced.jpg"))
+            // Reload while a reviewed item is still in the visible window:
+            // keep its old evidence, never turn a freshly queried replacement
+            // with the same id into a newly approved Trash item.
+            val alreadyQueued = GalleryMediaItem(10L, unknown, "queued.jpg", 2L,
+                0L, "image/jpeg", null, isSelectedForTrash = true)
+            val reviewed = GalleryMediaItem(11L, uri, name, 4L,
+                0L, "image/jpeg", null, isSelectedForTrash = true)
+            val kept = GalleryMediaItem(12L, unknown, "kept.jpg", 7L,
+                0L, "image/jpeg", null)
+            val visibleReplacement = reviewed.copy(name = "replaced.jpg", sizeBytes = 5L,
+                isSelectedForTrash = false)
+            val selected = GalleryUiState(
+                items = listOf(reviewed, kept),
+                currentIndex = 1,
+                pendingTrashItems = listOf(alreadyQueued),
+                loading = true,
+                totalReviewedCount = 9,
+            )
+            val reloaded = selected.withReloadedPage(listOf(visibleReplacement), 6, true)
+            assertEquals(listOf(alreadyQueued, reviewed), reloaded.pendingTrashItems)
+            assertEquals(listOf(alreadyQueued, reviewed), reloaded.selectedForTrash)
+            assertEquals(listOf(visibleReplacement), reloaded.items)
+            assertEquals(0, reloaded.currentIndex)
+            assertEquals(7, reloaded.loadedSourceCount)
+            assertEquals(9, reloaded.totalReviewedCount)
+            val empty = reloaded.withReloadedPage(emptyList(), 0, false)
+            assertEquals(listOf(alreadyQueued, reviewed), empty.selectedForTrash)
+            assertTrue(empty.items.isEmpty())
+
             val pending = MediaStoreHelper.verifyTrashedUris(resolver, listOf(uri, unknown))
             assertTrue(pending.confirmedUris.isEmpty())
             assertTrue(uri in pending.unverifiedUris)
