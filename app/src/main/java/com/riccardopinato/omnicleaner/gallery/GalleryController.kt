@@ -52,6 +52,25 @@ data class GalleryUiState(
             .toList()
 }
 
+// Reload replaces the visible page, never the user's reviewed Trash queue.
+// Compute at the commit point, after all provider awaits. Retain the original
+// evidence/identity rather than silently selecting newly queried replacements.
+internal fun GalleryUiState.withReloadedPage(
+    page: List<GalleryMediaItem>,
+    effectiveOffset: Int,
+    hasMore: Boolean,
+): GalleryUiState = copy(
+    loading = false,
+    loadingNextPage = false,
+    hasMore = hasMore,
+    items = page,
+    currentIndex = 0,
+    loadedSourceCount = effectiveOffset + page.size,
+    sourceOffset = effectiveOffset,
+    history = emptyList(),
+    pendingTrashItems = selectedForTrash,
+)
+
 class GalleryController(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -255,8 +274,6 @@ class GalleryController(
                     expectedMediaId = resumeMediaId,
                     actualFirstMediaId = loaded.firstOrNull()?.id,
                 )
-                var pendingTrash = state.pendingTrashItems
-
                 if (effectiveOffset != requestedOffset) {
                     loaded = MediaStoreHelper.loadGalleryMediaCancellable(
                         context = context,
@@ -274,19 +291,7 @@ class GalleryController(
                 val hasMore = loaded.size > pageSize
                 val page = loaded.take(pageSize)
                 resumeMediaId = page.firstOrNull()?.id ?: 0L
-                update(
-                    state.copy(
-                        loading = false,
-                        loadingNextPage = false,
-                        hasMore = hasMore,
-                        items = page,
-                        currentIndex = 0,
-                        loadedSourceCount = effectiveOffset + page.size,
-                        sourceOffset = effectiveOffset,
-                        history = emptyList(),
-                        pendingTrashItems = pendingTrash,
-                    ),
-                )
+                update(state.withReloadedPage(page, effectiveOffset, hasMore))
                 if (effectiveOffset != requestedOffset) persistProgress()
             } catch (error: CancellationException) {
                 throw error
