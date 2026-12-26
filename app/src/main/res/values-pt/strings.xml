@@ -472,7 +472,10 @@
     <string name="si_map_title">Mapa do armazenamento</string>
     <string name="si_indexed">%1$d ficheiros · %2$s indexados</string>
     <string name="si_coverage">%1$d pastas ilegíveis · %2$d pastas excluídas</string>
-    <string name="si_map_hint">Toque numa pasta para filtrar. As barras representam ficheiros indexados, não a capacidade total.</string>
+    <string name="si_map_hint">Os retângulos e as barras mostram os bytes indexados, não a capacidade total. Toque numa pasta ou use a lista para filtrar; pesquise as pastas pequenas ou não listadas.</string>
+    <string name="si_treemap_other">Outras pastas</string>
+    <string name="si_treemap_other_size">Outras pastas: %1$s indexados</string>
+    <string name="si_treemap_previous">Análise anterior apresentada; conclua uma nova análise para filtrar por pasta.</string>
     <string name="si_root_files">Ficheiros na raiz</string>
     <string name="si_search_title">Pesquisar ficheiros indexados</string>
     <string name="si_read_only">Resultados só de leitura. Use as páginas de revisão para limpar.</string>

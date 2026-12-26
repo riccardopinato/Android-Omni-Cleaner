@@ -472,7 +472,10 @@
     <string name="si_map_title">Carte du stockage</string>
     <string name="si_indexed">%1$d fichiers · %2$s indexés</string>
     <string name="si_coverage">%1$d dossiers illisibles · %2$d dossiers exclus</string>
-    <string name="si_map_hint">Touchez un dossier pour filtrer. Les barres concernent les fichiers indexés, pas la capacité totale.</string>
+    <string name="si_map_hint">Les rectangles et les barres montrent les octets indexés, pas la capacité totale. Touchez un dossier ou utilisez la liste pour filtrer ; recherchez les petits dossiers ou ceux non listés.</string>
+    <string name="si_treemap_other">Autres dossiers</string>
+    <string name="si_treemap_other_size">Autres dossiers : %1$s indexés</string>
+    <string name="si_treemap_previous">Analyse précédente affichée ; terminez une nouvelle analyse pour filtrer par dossier.</string>
     <string name="si_root_files">Fichiers à la racine</string>
     <string name="si_search_title">Rechercher des fichiers indexés</string>
     <string name="si_read_only">Résultats en lecture seule. Utilisez les écrans de vérification pour nettoyer.</string>
