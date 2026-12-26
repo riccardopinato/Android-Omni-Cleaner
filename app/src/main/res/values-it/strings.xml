@@ -475,7 +475,10 @@
     <string name="si_map_title">Mappa della memoria</string>
     <string name="si_indexed">%1$d file · %2$s indicizzati</string>
     <string name="si_coverage">%1$d cartelle non leggibili · %2$d cartelle escluse</string>
-    <string name="si_map_hint">Tocca una cartella per filtrare. Le barre rappresentano solo lo spazio indicizzato, non tutta la memoria.</string>
+    <string name="si_map_hint">Rettangoli e barre mostrano solo i byte indicizzati, non la capacità totale. Tocca una cartella o usa la lista per filtrare; cerca le cartelle più piccole o non elencate.</string>
+    <string name="si_treemap_other">Altre cartelle</string>
+    <string name="si_treemap_other_size">Altre cartelle: %1$s indicizzati</string>
+    <string name="si_treemap_previous">Analisi precedente: completa una nuova analisi per usare i filtri per cartella.</string>
     <string name="si_root_files">File nella radice</string>
     <string name="si_search_title">Cerca nei file indicizzati</string>
     <string name="si_read_only">Risultati di sola lettura. Per pulire usa le schermate di revisione.</string>
