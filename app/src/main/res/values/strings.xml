@@ -475,7 +475,10 @@
     <string name="si_map_title">Storage map</string>
     <string name="si_indexed">%1$d files · %2$s indexed</string>
     <string name="si_coverage">%1$d unreadable folders · %2$d excluded folders</string>
-    <string name="si_map_hint">Tap a folder to filter. Bars show its share of indexed files, not total device capacity.</string>
+    <string name="si_map_hint">Rectangles and bars show indexed bytes, not total device capacity. Tap a folder or use the list to filter; smaller and unlisted folders can be found with search.</string>
+    <string name="si_treemap_other">Other folders</string>
+    <string name="si_treemap_other_size">Other folders: %1$s indexed</string>
+    <string name="si_treemap_previous">Previous analysis shown; run a successful analysis to use folder filters.</string>
     <string name="si_root_files">Files at storage root</string>
     <string name="si_search_title">Search indexed files</string>
     <string name="si_read_only">Read-only results. Use the existing review screens for cleanup.</string>
