@@ -236,7 +236,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: OmniCleaner-phase3-qa-${{ env.OMNI_SOURCE_SHA }}
-          path: ${{ runner.temp }}/omni-phase3-unsigned/
+          path: |
+            ${{ runner.temp }}/omni-phase3-unsigned/SHA256SUMS.txt
+            ${{ runner.temp }}/omni-phase3-unsigned/APK_PERMISSIONS.txt
+            ${{ runner.temp }}/omni-phase3-unsigned/MANIFEST_MERGER*.txt
+            ${{ runner.temp }}/omni-phase3-unsigned/GRADLE_RELEASE_RUNTIME.txt
+            ${{ runner.temp }}/omni-phase3-unsigned/PROVENANCE.txt
           if-no-files-found: error
           retention-days: 14
 
