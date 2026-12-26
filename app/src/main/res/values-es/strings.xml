@@ -472,7 +472,10 @@
     <string name="si_map_title">Mapa de almacenamiento</string>
     <string name="si_indexed">%1$d archivos · %2$s indexados</string>
     <string name="si_coverage">%1$d carpetas ilegibles · %2$d carpetas excluidas</string>
-    <string name="si_map_hint">Toca una carpeta para filtrar. Las barras muestran solo archivos indexados, no toda la capacidad.</string>
+    <string name="si_map_hint">Los rectángulos y las barras muestran bytes indexados, no la capacidad total. Toca una carpeta o usa la lista para filtrar; busca carpetas pequeñas o no incluidas.</string>
+    <string name="si_treemap_other">Otras carpetas</string>
+    <string name="si_treemap_other_size">Otras carpetas: %1$s indexados</string>
+    <string name="si_treemap_previous">Se muestra el análisis anterior; completa un nuevo análisis para usar los filtros por carpeta.</string>
     <string name="si_root_files">Archivos en la raíz</string>
     <string name="si_search_title">Buscar archivos indexados</string>
     <string name="si_read_only">Resultados de solo lectura. Utiliza las pantallas de revisión para limpiar.</string>

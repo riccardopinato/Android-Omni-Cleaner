@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
@@ -223,7 +224,31 @@ internal fun StorageIntelligenceSection(
                         stringResource(R.string.si_map_hint),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    current.folders.take(10).forEachIndexed { index, share ->
+                    if (loading || failed) {
+                        Text(
+                            stringResource(R.string.si_treemap_previous),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    val tiles = remember(current) {
+                        StorageTreemapLayout.build(current.folders, current.indexedBytes)
+                    }
+                    StorageTreemap(
+                        tiles = tiles,
+                        selectedFolder = folder,
+                        enabled = !loading && !failed,
+                        onFolder = { folder = it; visibleLimit = 20 },
+                    )
+                    tiles.firstOrNull { it.folder == null }?.let { other ->
+                        Text(
+                            stringResource(R.string.si_treemap_other_size, formatIntelligenceBytes(other.bytes)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    // Accessible fallback includes zero-byte and tiny map cells.
+                    current.folders.take(StorageTreemapLayout.maxFolders).forEachIndexed { index, share ->
                         val percent = if (current.indexedBytes > 0L) {
                             (share.bytes.toDouble() / current.indexedBytes.toDouble())
                                 .toFloat().coerceIn(0f, 1f)
@@ -231,7 +256,8 @@ internal fun StorageIntelligenceSection(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
+                                .heightIn(min = 48.dp)
+                                .clickable(enabled = !loading && !failed, role = Role.Button) {
                                     folder = share.name
                                     visibleLimit = 20
                                 }
@@ -490,7 +516,7 @@ internal fun StorageIntelligenceSection(
     }
 }
 
-private fun formatIntelligenceBytes(bytes: Long): String {
+internal fun formatIntelligenceBytes(bytes: Long): String {
     if (bytes < 1024L) return "$bytes B"
     val units = arrayOf("KB", "MB", "GB", "TB")
     var value = bytes.toDouble()

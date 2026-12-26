@@ -1,5 +1,7 @@
 package com.riccardopinato.omnicleaner.cleaner
 
+import android.os.Build
+import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -17,17 +19,50 @@ class SafeTrashStorageInstrumentedTest {
      */
     @Test
     fun fiftyMebibyteApkCanBeRestoredThenPurgedOnAndroidRuntime() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        // PathSafety intentionally blocks /data and Android/data. Exercise
-        // the actual shared-storage File API with a uniquely scoped fixture.
-        val command = "appops set ${context.packageName} MANAGE_EXTERNAL_STORAGE allow"
-        val shell = InstrumentationRegistry.getInstrumentation().uiAutomation
-            .executeShellCommand(command)
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(shell).use { it.readBytes() }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        // Only a disposable debug emulator may provision its test-only AppOp.
+        // On physical devices require actual owner-authorized broad access.
+        val emulator = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish" ||
+            Build.PRODUCT.contains("sdk_gphone") ||
+            Build.FINGERPRINT.contains("emulator", ignoreCase = true)
+        val provisioned = emulator && context.packageName.endsWith(".debug") &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        val appOpResult = if (provisioned) {
+            val packageName = context.packageName
+            val shell = instrumentation.uiAutomation.executeShellCommand(
+                "appops set $packageName MANAGE_EXTERNAL_STORAGE allow; " +
+                    "echo OMNI_QA_APP_OP_RC=\$?; " +
+                    "appops get $packageName MANAGE_EXTERNAL_STORAGE",
+            )
+            android.os.ParcelFileDescriptor.AutoCloseInputStream(shell)
+                .bufferedReader().use { it.readText().trim() }
+        } else {
+            "AppOp unchanged (not a disposable debug emulator)"
+        }
+        if (provisioned) {
+            assertTrue(
+                "Synthetic QA AppOp command failed: $appOpResult",
+                appOpResult.lineSequence().any { it.trim() == "OMNI_QA_APP_OP_RC=0" },
+            )
+        }
+
+        // AppOps acceptance is not equivalent to effective mounted storage
+        // access. Allow bounded settling of that setup, never repeat mutation
+        // assertions or skip a denied/unavailable storage fixture.
         val root = File(StorageAccess.primaryRoot(), "OmniCleanerQA-${UUID.randomUUID()}")
-            .apply { mkdirs() }
-        assertTrue("Shared-storage fixture requires authorized Deep Cleaning", root.isDirectory)
         try {
+            val deadline = SystemClock.elapsedRealtime() + 5_000L
+            while (SystemClock.elapsedRealtime() < deadline) {
+                if (StorageAccess.hasBroadAccess(context) &&
+                    (root.isDirectory || root.mkdirs())) break
+                SystemClock.sleep(100L)
+            }
+            assertTrue(
+                "Shared-storage fixture requires authorized Deep Cleaning; " +
+                    "health=${StorageAccess.capabilityHealth(context)}; appOp=$appOpResult",
+                StorageAccess.hasBroadAccess(context) && root.isDirectory,
+            )
             val trash = File(root, "safe-trash")
             val file = File(root, "fixture.apk")
             RandomAccessFile(file, "rw").use { raf ->
