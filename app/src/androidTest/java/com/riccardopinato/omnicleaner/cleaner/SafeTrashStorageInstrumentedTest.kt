@@ -30,20 +30,22 @@ class SafeTrashStorageInstrumentedTest {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
         val appOpResult = if (provisioned) {
             val packageName = context.packageName
-            val shell = instrumentation.uiAutomation.executeShellCommand(
-                "appops set $packageName MANAGE_EXTERNAL_STORAGE allow; " +
-                    "echo OMNI_QA_APP_OP_RC=\$?; " +
-                    "appops get $packageName MANAGE_EXTERNAL_STORAGE",
-            )
-            android.os.ParcelFileDescriptor.AutoCloseInputStream(shell)
-                .bufferedReader().use { it.readText().trim() }
+            // UiAutomation executes an argv command directly (not a shell).
+            // Verify AppOp readback rather than an unavailable shell exit code.
+            fun output(command: String): String =
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                    instrumentation.uiAutomation.executeShellCommand(command),
+                ).bufferedReader().use { it.readText().trim() }
+            output("appops set $packageName MANAGE_EXTERNAL_STORAGE allow")
+            output("appops get $packageName MANAGE_EXTERNAL_STORAGE")
         } else {
             "AppOp unchanged (not a disposable debug emulator)"
         }
         if (provisioned) {
+            val allowed = Regex("""(?:^|\s)MANAGE_EXTERNAL_STORAGE:\s*allow(?:;|\s|$)""")
             assertTrue(
-                "Synthetic QA AppOp command failed: $appOpResult",
-                appOpResult.lineSequence().any { it.trim() == "OMNI_QA_APP_OP_RC=0" },
+                "Synthetic QA AppOp readback not allowed: $appOpResult",
+                allowed.containsMatchIn(appOpResult),
             )
         }
 
