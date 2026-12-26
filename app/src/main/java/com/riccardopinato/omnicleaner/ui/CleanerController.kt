@@ -119,6 +119,43 @@ internal fun CleanerUiState.updateIfCurrentScan(
 ): CleanerUiState =
     if (scanning && currentGeneration == operationGeneration) update(this) else this
 
+/** A completed or partial scoped result is only evidence for its own filter. */
+internal fun CleanerUiState.updateIfCurrentExtensionScan(
+    currentGeneration: Long,
+    operationGeneration: Long,
+    operationExtension: String?,
+    update: (CleanerUiState) -> CleanerUiState,
+): CleanerUiState =
+    if (hasBroadAccess && fileExtensionFilter == operationExtension)
+        updateIfCurrentScan(currentGeneration, operationGeneration, update)
+    else this
+
+internal fun CleanerUiState.withFileExtensionFilter(extension: String?): CleanerUiState {
+    val normalized = extension
+        ?.trim()
+        ?.removePrefix(".")
+        ?.lowercase()
+        ?.takeIf { it.isNotBlank() }
+
+    val duplicateScopeChanged = duplicatesScanned && duplicateScanExtension != normalized
+    val bigFileScopeChanged = bigFilesScanned && bigFilesScanExtension != normalized
+    val filterChanged = fileExtensionFilter != normalized
+    return copy(
+        fileExtensionFilter = normalized,
+        duplicates = if (duplicateScopeChanged) emptyList() else duplicates,
+        duplicatesScanned = if (duplicateScopeChanged) false else duplicatesScanned,
+        duplicatePreviewGroups = if (filterChanged) emptyList() else duplicatePreviewGroups,
+        bigFiles = if (bigFileScopeChanged) emptyList() else bigFiles,
+        bigFilesScanned = if (bigFileScopeChanged) false else bigFilesScanned,
+        duplicateProgressProcessed = 0,
+        duplicateProgressTotal = 0,
+    )
+}
+
+/** Resume is also a filter change for every consumer of the shared filter. */
+internal fun CleanerUiState.withResumedDuplicateScanScope(pending: PendingDuplicateScan): CleanerUiState =
+    withFileExtensionFilter(pending.extension).copy(duplicateScanMode = pending.mode)
+
 private inline fun <T> List<T>.filterByExtension(
     extension: String?,
     extensionOf: (T) -> String,
@@ -316,18 +353,21 @@ internal class CleanerController(
 
     fun scanBigFiles(
         minimumBytes: Long = state.bigFileSizeFilter.minimumBytes,
-    ) = runScan(uiContext.getString(R.string.module_large_files)) {
+    ) = runScan(uiContext.getString(R.string.module_large_files)) { operationGeneration ->
         val selectedExtension = state.fileExtensionFilter
+        state = state.copy(
+            bigFiles = emptyList(),
+            bigFilesScanned = false,
+            bigFilesScanExtension = selectedExtension,
+        )
         val files = fileScanner.findBigFiles(
             root = StorageAccess.primaryRoot(),
             minimumBytes = minimumBytes,
             extensionFilter = selectedExtension,
         )
-        state = state.copy(
-            bigFiles = files,
-            bigFilesScanned = true,
-            bigFilesScanExtension = selectedExtension,
-        )
+        state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
+            it.copy(bigFiles = files, bigFilesScanned = true, bigFilesScanExtension = selectedExtension)
+        }
     }
 
     fun updateFolderSearchQuery(query: String) {
@@ -343,28 +383,7 @@ internal class CleanerController(
     }
 
     fun updateFileExtensionFilter(extension: String?) {
-        val normalized = extension
-            ?.trim()
-            ?.removePrefix(".")
-            ?.lowercase()
-            ?.takeIf { it.isNotBlank() }
-
-        val duplicateScopeChanged =
-            state.duplicatesScanned &&
-                state.duplicateScanExtension != normalized
-        val bigFileScopeChanged =
-            state.bigFilesScanned &&
-                state.bigFilesScanExtension != normalized
-
-        state = state.copy(
-            fileExtensionFilter = normalized,
-            duplicates = if (duplicateScopeChanged) emptyList() else state.duplicates,
-            duplicatesScanned = if (duplicateScopeChanged) false else state.duplicatesScanned,
-            bigFiles = if (bigFileScopeChanged) emptyList() else state.bigFiles,
-            bigFilesScanned = if (bigFileScopeChanged) false else state.bigFilesScanned,
-            duplicateProgressProcessed = 0,
-            duplicateProgressTotal = 0,
-        )
+        state = state.withFileExtensionFilter(extension)
     }
 
     fun updateBigFileSizeFilter(filter: BigFileSizeFilter) {
@@ -380,10 +399,7 @@ internal class CleanerController(
     fun resumeDuplicates() {
         if (state.scanning || !state.hasBroadAccess) return
         val pending = duplicateRecovery.pendingFor(StorageAccess.primaryRoot()) ?: return
-        state = state.copy(
-            fileExtensionFilter = pending.extension,
-            duplicateScanMode = pending.mode,
-        )
+        state = state.withResumedDuplicateScanScope(pending)
         scanDuplicates()
     }
 
@@ -417,7 +433,9 @@ internal class CleanerController(
                 if (checked % 512 == 0) {
                     scope.launch {
                         if (scanGeneration == operationGeneration && state.scanning) {
-                            state = state.copy(indexedFilesChecked = checked)
+                            state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
+                                it.copy(indexedFilesChecked = checked)
+                            }
                         }
                     }
                 }
@@ -425,10 +443,12 @@ internal class CleanerController(
             onDuplicateProgress = { processed, total ->
                 scope.launch {
                     if (scanGeneration == operationGeneration && state.scanning) {
-                        state = state.copy(
-                            duplicateProgressProcessed = processed,
-                            duplicateProgressTotal = total,
-                        )
+                        state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
+                            it.copy(
+                                duplicateProgressProcessed = processed,
+                                duplicateProgressTotal = total,
+                            )
+                        }
                     }
                 }
             },
@@ -444,7 +464,9 @@ internal class CleanerController(
                             state.scanning &&
                             !state.duplicatesScanned
                         ) {
-                            state = state.copy(duplicatePreviewGroups = progressSnapshot)
+                            state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
+                                it.copy(duplicatePreviewGroups = progressSnapshot)
+                            }
                         }
                     }
                 }
@@ -454,13 +476,19 @@ internal class CleanerController(
         withContext(Dispatchers.IO) {
             duplicateRecovery.complete(root, selectedExtension, mode)
         }
-        state = state.copy(
-            duplicates = groups,
-            duplicatePreviewGroups = emptyList(),
-            duplicatesScanned = true,
-            duplicateResumeAvailable = false,
-            duplicateProgressProcessed = state.duplicateProgressTotal,
-        )
+        // The persisted scan is complete for its captured filter, even if the
+        // user selected a different filter before publication.
+        if (scanGeneration == operationGeneration) {
+            state = state.copy(duplicateResumeAvailable = false)
+        }
+        state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
+            it.copy(
+                duplicates = groups,
+                duplicatePreviewGroups = emptyList(),
+                duplicatesScanned = true,
+                duplicateProgressProcessed = it.duplicateProgressTotal,
+            )
+        }
     }
 
     /** Main-thread view of the execution, not of its possibly not-yet-published UI state. */

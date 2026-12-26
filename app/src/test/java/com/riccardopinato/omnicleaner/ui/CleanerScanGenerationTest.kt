@@ -2,6 +2,11 @@ package com.riccardopinato.omnicleaner.ui
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import com.riccardopinato.omnicleaner.cleaner.BigFileItem
+import com.riccardopinato.omnicleaner.cleaner.DuplicateGroup
+import java.io.File
 import org.junit.Test
 
 class CleanerScanGenerationTest {
@@ -30,5 +35,89 @@ class CleanerScanGenerationTest {
         assertEquals("current error", activeError.error)
         val cancelled = replacement.copy(scanning = false, currentOperation = null)
         assertSame(cancelled, cancelled.updateIfCurrentScan(22L, 22L) { it.copy(error = "late error") })
+    }
+    @Test fun previousExtensionCannotPublishPartialOrCompleteResultsAfterFilterChanges() {
+        val group = DuplicateGroup("old", 10L, emptyList())
+        val scanning = CleanerUiState(
+            hasBroadAccess = true,
+            scanning = true,
+            fileExtensionFilter = "jpg",
+            duplicateScanExtension = "jpg",
+            duplicatePreviewGroups = listOf(group),
+        )
+        val changed = scanning.withFileExtensionFilter(null)
+        assertTrue(changed.duplicatePreviewGroups.isEmpty())
+        val stale = changed.updateIfCurrentExtensionScan(4L, 4L, "jpg") {
+            it.copy(duplicates = listOf(group), duplicatesScanned = true, duplicatePreviewGroups = listOf(group))
+        }
+        assertSame(changed, stale)
+        assertFalse(stale.duplicatesScanned)
+        val current = changed.updateIfCurrentExtensionScan(4L, 4L, null) {
+            it.copy(duplicates = listOf(group), duplicatesScanned = true)
+        }
+        assertTrue(current.duplicatesScanned)
+    }
+
+    @Test fun changingCompletedFilterClearsOldResultsAndNormalizesExtension() {
+        val file = BigFileItem(File("/fixture/photo.jpg"), "photo.jpg", "/fixture/photo.jpg",
+            "photo.jpg", 100L, 0L, "jpg", true)
+        val group = DuplicateGroup("old", 10L, emptyList())
+        val scanned = CleanerUiState(
+            hasBroadAccess = true,
+            fileExtensionFilter = "jpg",
+            bigFilesScanExtension = "jpg",
+            duplicateScanExtension = "jpg",
+            bigFilesScanned = true,
+            duplicatesScanned = true,
+            bigFiles = listOf(file),
+            duplicates = listOf(group),
+        )
+        val changed = scanned.withFileExtensionFilter(" .PDF ")
+        assertEquals("pdf", changed.fileExtensionFilter)
+        assertFalse(changed.bigFilesScanned)
+        assertFalse(changed.duplicatesScanned)
+        assertTrue(changed.bigFiles.isEmpty())
+        assertTrue(changed.duplicates.isEmpty())
+        val running = changed.copy(scanning = true)
+        assertSame(running, running.updateIfCurrentExtensionScan(5L, 5L, "jpg") {
+            it.copy(bigFilesScanned = true, bigFiles = listOf(file))
+        })
+        val current = running.updateIfCurrentExtensionScan(5L, 5L, "pdf") {
+            it.copy(bigFilesScanned = true, bigFiles = emptyList())
+        }
+        assertTrue(current.bigFilesScanned)
+        assertTrue(current.bigFiles.isEmpty())
+    }
+
+    @Test fun resumedDuplicateRequestInvalidatesCompletedLargeFileResultsFromAnotherFilter() {
+        val file = BigFileItem(File("/fixture/photo.jpg"), "photo.jpg", "/fixture/photo.jpg",
+            "photo.jpg", 100L, 0L, "jpg", true)
+        val state = CleanerUiState(
+            hasBroadAccess = true,
+            fileExtensionFilter = "jpg",
+            bigFilesScanExtension = "jpg",
+            bigFilesScanned = true,
+            bigFiles = listOf(file),
+        )
+        val pending = PendingDuplicateScan("/fixture", "pdf", DuplicateScanMode.REFRESH_INVENTORY)
+        val resumed = state.withResumedDuplicateScanScope(pending)
+        assertEquals("pdf", resumed.fileExtensionFilter)
+        assertEquals(DuplicateScanMode.REFRESH_INVENTORY, resumed.duplicateScanMode)
+        assertFalse(resumed.bigFilesScanned)
+        assertTrue(resumed.bigFiles.isEmpty())
+        val sameScope = state.withResumedDuplicateScanScope(pending.copy(extension = "jpg"))
+        assertTrue(sameScope.bigFilesScanned)
+        assertEquals(listOf(file), sameScope.bigFiles)
+    }
+
+    @Test fun matchingFilterStillRequiresLiveGenerationAndCapability() {
+        val active = CleanerUiState(hasBroadAccess = true, scanning = true, fileExtensionFilter = "pdf")
+        val update: (CleanerUiState) -> CleanerUiState = { it.copy(bigFilesScanned = true) }
+        assertSame(active, active.updateIfCurrentExtensionScan(8L, 7L, "pdf", update))
+        val cancelled = active.copy(scanning = false)
+        assertSame(cancelled, cancelled.updateIfCurrentExtensionScan(8L, 8L, "pdf", update))
+        val revoked = active.copy(hasBroadAccess = false)
+        assertSame(revoked, revoked.updateIfCurrentExtensionScan(8L, 8L, "pdf", update))
+        assertTrue(active.updateIfCurrentExtensionScan(8L, 8L, "pdf", update).bigFilesScanned)
     }
 }
