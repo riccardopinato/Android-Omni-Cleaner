@@ -509,10 +509,13 @@ internal fun CleanDetailScreen(
                     )
                 }
                 CleanerToolRoute.INTELLIGENCE -> item {
-                    StorageIntelligenceSection(
-                        onOpenAdvanced = { onOpenTool(CleanerToolRoute.CATEGORIES) },
-                        onOpenLargeFiles = { onOpenTool(CleanerToolRoute.LARGE) },
-                    )
+                    androidx.compose.runtime.key(state.deepAccessEpoch) {
+                        StorageIntelligenceSection(
+                            controller = controller,
+                            onOpenAdvanced = { onOpenTool(CleanerToolRoute.CATEGORIES) },
+                            onOpenLargeFiles = { onOpenTool(CleanerToolRoute.LARGE) },
+                        )
+                    }
                 }
                 CleanerToolRoute.OVERVIEW -> {
                     state.overview?.let { overview ->
