@@ -236,6 +236,7 @@ internal class PersistentStorageIndex(
         completedAtMillis: Long,
         cancellationCheck: (() -> Unit)? = null,
         onMetrics: ((IndexReconcileDiagnostics) -> Unit)? = null,
+        publishHealthy: ((() -> Unit) -> Boolean)? = null,
     ) = synchronized(lock) {
         cancellationCheck?.invoke()
         val startedNanos = if (onMetrics != null) SystemClock.elapsedRealtimeNanos() else 0L
@@ -391,8 +392,14 @@ internal class PersistentStorageIndex(
             // This callback never influences file selection, hashing or deletion.
             // A failed/cancelled transaction emits no misleading success metrics.
             db.endTransaction()
-            statePreferences.edit().putBoolean(KEY_DIRTY, false).apply()
-            if (onMetrics != null) {
+            val writeHealthy = { statePreferences.edit().putBoolean(KEY_DIRTY, false).apply() }
+            val healthy = if (publishHealthy != null) publishHealthy(writeHealthy) else {
+                cancellationCheck?.invoke()
+                writeHealthy()
+                true
+            }
+            if (!healthy) markStale()
+            if (healthy && onMetrics != null) {
                 val endedNanos = SystemClock.elapsedRealtimeNanos()
                 fun millis(start: Long, end: Long): Long =
                     ((end - start).coerceAtLeast(0L) / 1_000_000L)
@@ -412,6 +419,7 @@ internal class PersistentStorageIndex(
         } catch (error: Throwable) {
             // Roll back on any failure before the commit; do not emit diagnostics.
             if (db.inTransaction()) db.endTransaction()
+            else markStale() // Includes failure after a successful SQLite commit.
             throw error
         }
     }

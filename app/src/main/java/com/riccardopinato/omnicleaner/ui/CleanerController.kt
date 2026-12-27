@@ -40,6 +40,7 @@ internal val COMMON_FILE_EXTENSION_FILTERS: List<String> = listOf(
 
 internal data class CleanerUiState(
     val hasBroadAccess: Boolean = false,
+    val deepAccessEpoch: Long = 0L,
     val storageCapability: StorageCapabilityHealth = StorageCapabilityHealth(
         status = DeepStorageAccessStatus.STORAGE_UNAVAILABLE,
         standardCleaningAvailable = false,
@@ -111,13 +112,31 @@ internal data class CleanerUiState(
         }
 }
 
+/** Recorded loss is sticky for the waiter, even if Android grants access again. */
+internal class ScanAccessToken {
+    var revoked: Boolean = false
+        private set
+    fun revoke() { revoked = true }
+}
+
+internal fun CleanerUiState.withDeepAccessLost(): CleanerUiState = copy(
+    hasBroadAccess = false, deepAccessEpoch = deepAccessEpoch + 1,
+    scanning = false, currentOperation = null, historicalIndexPreview = false,
+    overview = null, folders = emptyList(), bigFiles = emptyList(),
+    duplicates = emptyList(), duplicatePreviewGroups = emptyList(),
+    foldersScanned = false, bigFilesScanned = false, duplicatesScanned = false,
+    duplicateResumeAvailable = false, duplicateProgressProcessed = 0,
+    duplicateProgressTotal = 0, indexedFilesChecked = 0, performanceBenchmark = null,
+    error = null,
+)
+
 /** Detached progress/error callbacks belong to one execution generation. */
 internal fun CleanerUiState.updateIfCurrentScan(
     currentGeneration: Long,
     operationGeneration: Long,
     update: (CleanerUiState) -> CleanerUiState,
 ): CleanerUiState =
-    if (scanning && currentGeneration == operationGeneration) update(this) else this
+    if (hasBroadAccess && scanning && currentGeneration == operationGeneration) update(this) else this
 
 /** A completed or partial scoped result is only evidence for its own filter. */
 internal fun CleanerUiState.updateIfCurrentExtensionScan(
@@ -195,6 +214,7 @@ internal class CleanerController(
         private set
 
     private var scanJob: Job? = null
+    private var scanAccessToken: ScanAccessToken? = null
     private var cachedHydrationJob: Job? = null
     private var lastHydratedIndexAt: Long = -1L
     // A replacement manual scan must never be cancelled or credited to the Bento queue.
@@ -204,10 +224,23 @@ internal class CleanerController(
 
     init {
         refreshAccessAndStorage()
+        if (!state.hasBroadAccess) StorageInventoryRepository.invalidate()
     }
 
-    fun refreshAccessAndStorage() {
-        val capability = StorageAccess.capabilityHealth(context)
+    fun refreshAccessAndStorage() = refreshAccessAndStorage(StorageAccess.capabilityHealth(context))
+
+    fun refreshAccessAndStorage(capability: StorageCapabilityHealth) {
+        if (state.hasBroadAccess && !capability.deepScanAvailable) {
+            scanAccessToken?.revoke()
+            scanGeneration++
+            scanJob?.cancel()
+            scanJob = null
+            cachedHydrationJob?.cancel()
+            cachedHydrationJob = null
+            lastHydratedIndexAt = -1L
+            StorageInventoryRepository.invalidate()
+            state = state.withDeepAccessLost()
+        }
         val deepScanAvailable = capability.deepScanAvailable
         state = state.copy(
             hasBroadAccess = deepScanAvailable,
@@ -232,7 +265,7 @@ internal class CleanerController(
      * Duplicate decisions are never restored from an old index.
      */
     fun hydrateReadOnlyIndexPreview() {
-        if (!state.hasBroadAccess || state.scanning || cachedHydrationJob?.isActive == true) return
+        if (!hasLiveDeepAccess() || state.scanning || cachedHydrationJob?.isActive == true) return
         val indexStore = BackgroundIndexStore(context)
         val saved = indexStore.read()
         if (saved.completedAtMillis <= 0L || saved.dirty ||
@@ -258,7 +291,7 @@ internal class CleanerController(
                     root = root, inventory = inventory,
                     smallFolderThresholdBytes = state.folderThresholdBytes,
                 )
-                if (state.hasBroadAccess && !state.scanning && scanEpoch == scanGeneration &&
+                if (hasLiveDeepAccess() && !state.scanning && scanEpoch == scanGeneration &&
                     generation == StorageInventoryRepository.currentInvalidationGeneration() &&
                     saved.completedAtMillis == indexStore.read().completedAtMillis &&
                     !indexStore.read().dirty
@@ -281,9 +314,9 @@ internal class CleanerController(
         }
     }
 
-    fun scanOverview() = runScan(uiContext.getString(R.string.module_storage_overview)) {
+    fun scanOverview() = runScan(uiContext.getString(R.string.module_storage_overview)) { operationGeneration ->
         val overview = overviewScanner.scan(StorageAccess.primaryRoot())
-        state = state.copy(overview = overview)
+        publishScanUpdate(operationGeneration) { it.copy(overview = overview) }
     }
 
     fun refreshPersistentIndex() =
@@ -301,7 +334,7 @@ internal class CleanerController(
                 },
             )
             val overview = overviewScanner.scan(root)
-            state = state.copy(overview = overview)
+            publishScanUpdate(operationGeneration) { it.copy(overview = overview) }
         }
 
     fun runPhysicalPerformanceBenchmark() {
@@ -330,16 +363,16 @@ internal class CleanerController(
                     }
                 },
             )
-            state = state.copy(performanceBenchmark = result)
+            publishScanUpdate(operationGeneration) { it.copy(performanceBenchmark = result) }
         }
     }
 
-    fun scanFolders() = runScan(uiContext.getString(R.string.module_folders)) {
+    fun scanFolders() = runScan(uiContext.getString(R.string.module_folders)) { operationGeneration ->
         val folders = fileScanner.scanFolders(
             root = StorageAccess.primaryRoot(),
             smallFolderThresholdBytes = state.folderThresholdBytes,
         )
-        state = state.copy(folders = folders, foldersScanned = true)
+        publishScanUpdate(operationGeneration) { it.copy(folders = folders, foldersScanned = true) }
     }
 
     fun updateThresholdValue(value: String) {
@@ -365,7 +398,7 @@ internal class CleanerController(
             minimumBytes = minimumBytes,
             extensionFilter = selectedExtension,
         )
-        state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
+        if (hasLiveDeepAccess()) state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
             it.copy(bigFiles = files, bigFilesScanned = true, bigFilesScanExtension = selectedExtension)
         }
     }
@@ -423,7 +456,7 @@ internal class CleanerController(
         withContext(Dispatchers.IO) {
             duplicateRecovery.begin(root, selectedExtension, mode)
         }
-        state = state.copy(duplicateResumeAvailable = true)
+        publishScanUpdate(operationGeneration) { it.copy(duplicateResumeAvailable = true) }
 
         val groups = fileScanner.findDuplicates(
             root = root,
@@ -433,7 +466,7 @@ internal class CleanerController(
                 if (checked % 512 == 0) {
                     scope.launch {
                         if (scanGeneration == operationGeneration && state.scanning) {
-                            state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
+                            if (hasLiveDeepAccess()) state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
                                 it.copy(indexedFilesChecked = checked)
                             }
                         }
@@ -443,7 +476,7 @@ internal class CleanerController(
             onDuplicateProgress = { processed, total ->
                 scope.launch {
                     if (scanGeneration == operationGeneration && state.scanning) {
-                        state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
+                        if (hasLiveDeepAccess()) state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
                             it.copy(
                                 duplicateProgressProcessed = processed,
                                 duplicateProgressTotal = total,
@@ -464,7 +497,7 @@ internal class CleanerController(
                             state.scanning &&
                             !state.duplicatesScanned
                         ) {
-                            state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
+                            if (hasLiveDeepAccess()) state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
                                 it.copy(duplicatePreviewGroups = progressSnapshot)
                             }
                         }
@@ -473,15 +506,16 @@ internal class CleanerController(
             },
         )
 
+        if (!hasLiveDeepAccess() || scanGeneration != operationGeneration) return@runScan
         withContext(Dispatchers.IO) {
             duplicateRecovery.complete(root, selectedExtension, mode)
         }
         // The persisted scan is complete for its captured filter, even if the
         // user selected a different filter before publication.
-        if (scanGeneration == operationGeneration) {
+        if (hasLiveDeepAccess() && scanGeneration == operationGeneration) {
             state = state.copy(duplicateResumeAvailable = false)
         }
-        state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
+        if (hasLiveDeepAccess()) state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
             it.copy(
                 duplicates = groups,
                 duplicatePreviewGroups = emptyList(),
@@ -502,19 +536,28 @@ internal class CleanerController(
         state = state.copy(scanning = false, currentOperation = null)
     }
 
+    internal fun accessTokenFor(generation: Long): ScanAccessToken? = scanAccessToken?.takeIf { generation == scanGeneration }
+    internal fun hasLiveDeepAccess(): Boolean {
+        val capability = StorageAccess.capabilityHealth(context)
+        if (capability != state.storageCapability) refreshAccessAndStorage(capability)
+        return capability.deepScanAvailable && state.hasBroadAccess
+    }
+
     private fun publishScanUpdate(operationGeneration: Long, update: (CleanerUiState) -> CleanerUiState) {
+        if (!hasLiveDeepAccess()) return
         state = state.updateIfCurrentScan(scanGeneration, operationGeneration, update)
     }
 
     private fun runScan(label: String, block: suspend (Long) -> Unit) {
-        if (!state.hasBroadAccess) {
+        if (!hasLiveDeepAccess()) {
             state = state.copy(error = uiContext.getString(R.string.deep_cleaning_access_required))
             return
         }
         val generation = ++scanGeneration
         scanJob?.cancel()
+        scanAccessToken = ScanAccessToken()
         scanJob = scope.launch {
-            if (generation != scanGeneration) return@launch
+            if (generation != scanGeneration || !hasLiveDeepAccess()) return@launch
             StorageInventoryRepository.beginUserScan()
             state = state.copy(
                 scanning = true,

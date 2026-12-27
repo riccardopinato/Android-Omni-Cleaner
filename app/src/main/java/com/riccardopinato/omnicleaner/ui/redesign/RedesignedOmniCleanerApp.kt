@@ -188,7 +188,7 @@ fun RedesignedOmniCleanerApp(
     // Home is removed while a tool is open. Keep only the scroll position
     // above the destination switch (including across Activity recreation).
     val homeListState = rememberLazyListState()
-    val cleanSelectionState = remember { CleanupSelectionUiState() }
+    val cleanSelectionState = remember(state.deepAccessEpoch) { CleanupSelectionUiState() }
     val privacyWorkflow = remember { ExifWorkflowState() }
     val workflowScope = rememberCoroutineScope()
     // All functional pages are direct children of the single Bento Home.

@@ -174,7 +174,7 @@ internal object BentoScanRuntime {
                 // while waiting for a manual analysis). Check before consuming the ID.
                 val capability = StorageAccess.capabilityHealth(service)
                 if (capability != scanner.state.storageCapability) {
-                    scanner.refreshAccessAndStorage()
+                    scanner.refreshAccessAndStorage(capability)
                 }
                 if (!capability.deepScanAvailable || !scanner.state.hasBroadAccess) {
                     lastFailure = AppLanguage.wrap(service).getString(
@@ -198,6 +198,7 @@ internal object BentoScanRuntime {
                 }
                 ownedGeneration = scanner.scanGeneration.takeIf { it != priorGeneration }
                 val execution = ownedGeneration?.let(scanner::scanJobFor)
+                val accessToken = ownedGeneration?.let(scanner::accessTokenFor)
                 // Nested Main.immediate launches can queue their first execution
                 // until this coroutine suspends. Observe progress for the notice,
                 // but never use a snapshot of the UI's "scanning" flag to finish.
@@ -214,6 +215,15 @@ internal object BentoScanRuntime {
                     noticeJob.cancel()
                 }
                 if (activeId != id) break // explicit user cancellation
+                scanner.hasLiveDeepAccess()
+                if (accessToken?.revoked == true || !scanner.state.hasBroadAccess) {
+                    pending = recoveredBentoScans(id, pending)
+                    ownedGeneration = null
+                    activeId = null
+                    lastFailure = AppLanguage.wrap(service).getString(R.string.bg_scan_permission_missing)
+                    persist(service)
+                    break
+                }
                 if (execution != null && !execution.isCancelled &&
                     scanner.scanGeneration == ownedGeneration &&
                     scanner.state.error == null && isComplete(id, scanner.state)

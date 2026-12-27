@@ -38,7 +38,11 @@ internal class BackgroundIndexWorker(
         val app = applicationContext
         val store = BackgroundIndexStore(app)
         if (!store.isEnabled()) return Result.success()
-        if (!StorageAccess.capabilityHealth(app).deepScanAvailable) return Result.success()
+        if (!StorageAccess.capabilityHealth(app).deepScanAvailable) {
+            StorageInventoryRepository.initialize(app)
+            StorageInventoryRepository.invalidate()
+            return Result.success()
+        }
         if (BentoScanRuntime.activeId != null ||
             StorageInventoryRepository.hasActiveUserScan() ||
             StorageInventoryRepository.isInventoryBusy()
@@ -61,8 +65,12 @@ internal class BackgroundIndexWorker(
                 forceRefresh = true,
                 backgroundRequest = true,
             ).inventory
-            coroutineContext.ensureActive()
             val after = BackgroundIndexStore.mediaRevision(app)
+            coroutineContext.ensureActive()
+            if (!StorageAccess.capabilityHealth(app).deepScanAvailable) {
+                StorageInventoryRepository.invalidate()
+                return Result.success()
+            }
             // Cleanup or MediaStore updates during traversal invalidate the result.
             if (generation != StorageInventoryRepository.currentInvalidationGeneration() ||
                 (before != null && after != null && before != after)
@@ -84,6 +92,7 @@ internal class BackgroundIndexWorker(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: SecurityException) {
+            StorageInventoryRepository.invalidate()
             Result.success() // Revoked permission is not a permanent worker failure.
         } catch (_: Exception) {
             Result.retry()

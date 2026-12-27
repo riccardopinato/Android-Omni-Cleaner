@@ -3,6 +3,7 @@ package com.riccardopinato.omnicleaner.cleaner
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -67,6 +68,7 @@ object StorageInventoryRepository {
         backgroundRequest: Boolean = false,
     ): StorageInventorySnapshot {
         val operationContext = coroutineContext
+        operationContext.ensureActive()
         if (backgroundRequest && hasActiveUserScan()) throw BackgroundIndexYieldException()
         val rootPath = canonical(root)
         val now = nowMillis()
@@ -99,25 +101,17 @@ object StorageInventoryRepository {
                         cancellationCheck = { operationContext.ensureActive() },
                     )
                 }
-                if (
-                    persisted != null &&
-                    isInventoryGenerationCurrent(scanGeneration, invalidationGeneration.get())
-                ) {
-                    val snapshot = StorageInventorySnapshot(
-                        rootPath = rootPath,
-                        inventory = persisted.inventory,
-                        // The RAM-cache TTL starts when the persisted snapshot is
-                        // hydrated, not when the underlying index was created.
-                        // Otherwise a slow warm validation can make the freshly
-                        // installed memory snapshot expire before this call ends.
-                        createdAtMillis = lockedNow,
-                        scanElapsedMillis = 0L,
-                        cacheHit = true,
-                        persistentHit = true,
-                        indexAgeMillis = (lockedNow - persisted.createdAtMillis).coerceAtLeast(0L),
-                    )
-                    cached = snapshot
-                    return@withLock snapshot
+                if (persisted != null) {
+                    val reused = synchronized(invalidationGuard) {
+                        if (scanGeneration != invalidationGeneration.get() || !operationContext.isActive) null
+                        else StorageInventorySnapshot(
+                            rootPath = rootPath, inventory = persisted.inventory,
+                            createdAtMillis = lockedNow, scanElapsedMillis = 0L, cacheHit = true,
+                            persistentHit = true,
+                            indexAgeMillis = (lockedNow - persisted.createdAtMillis).coerceAtLeast(0L),
+                        ).also { cached = it }
+                    }
+                    if (reused != null) return@withLock reused
                 }
             }
 
@@ -142,6 +136,7 @@ object StorageInventoryRepository {
             if (isInventoryGenerationCurrent(scanGeneration, invalidationGeneration.get())) {
                 if (index != null) {
                     onStage?.invoke("index_reconcile")
+                    try {
                     withContext(Dispatchers.IO) {
                         index.reconcileFull(
                             root = root,
@@ -154,11 +149,40 @@ object StorageInventoryRepository {
                                 }
                             },
                             onMetrics = onIndexReconcile,
+                            publishHealthy = { writeHealthy ->
+                                synchronized(invalidationGuard) {
+                                    operationContext.ensureActive()
+                                    if (backgroundRequest && hasActiveUserScan()) throw BackgroundIndexYieldException()
+                                    if (scanGeneration != invalidationGeneration.get()) false
+                                    else { writeHealthy(); true }
+                                }
+                            },
                         )
+                    }
+                    } catch (yield: BackgroundIndexYieldException) {
+                        synchronized(invalidationGuard) {
+                            index.markStale()
+                            backgroundIndexStore?.markDirty()
+                        }
+                        throw yield
+                    } finally {
+                        synchronized(invalidationGuard) {
+                            if (scanGeneration != invalidationGeneration.get() || !operationContext.isActive) {
+                                index.markStale()
+                                backgroundIndexStore?.markDirty()
+                            }
+                        }
                     }
                 }
                 synchronized(invalidationGuard) {
-                    if (isInventoryGenerationCurrent(scanGeneration, invalidationGeneration.get())) {
+                    if (backgroundRequest && hasActiveUserScan()) {
+                        index?.markStale()
+                        backgroundIndexStore?.markDirty()
+                        throw BackgroundIndexYieldException()
+                    }
+                    if (isInventoryGenerationCurrent(scanGeneration, invalidationGeneration.get()) &&
+                        operationContext.isActive
+                    ) {
                         cached = snapshot
                     } else {
                         // An app cleanup raced the transaction; keep the old
@@ -169,6 +193,7 @@ object StorageInventoryRepository {
                 }
             }
 
+            operationContext.ensureActive()
             snapshot
         }
     }
@@ -197,7 +222,7 @@ object StorageInventoryRepository {
     ): Boolean = synchronized(invalidationGuard) {
         val store = backgroundIndexStore ?: return@synchronized false
         if (expectedGeneration != invalidationGeneration.get() ||
-            (requireBackgroundEnabled && !store.isEnabled())
+            (requireBackgroundEnabled && (!store.isEnabled() || hasActiveUserScan()))
         ) {
             store.markDirty()
             return@synchronized false
@@ -223,7 +248,7 @@ object StorageInventoryRepository {
                 }
             } ?: return@withLock null
             synchronized(invalidationGuard) {
-                if (generation != invalidationGeneration.get() ||
+                if (generation != invalidationGeneration.get() || !operationContext.isActive ||
                     backgroundIndexStore?.read()?.dirty == true
                 ) {
                     null

@@ -120,4 +120,36 @@ class CleanerScanGenerationTest {
         assertSame(revoked, revoked.updateIfCurrentExtensionScan(8L, 8L, "pdf", update))
         assertTrue(active.updateIfCurrentExtensionScan(8L, 8L, "pdf", update).bigFilesScanned)
     }
+
+    @Test fun idleRevocationDropsPrivateResultAndSelectionEpochWithoutChangingFilter() {
+        val file = BigFileItem(File("/fixture/photo.jpg"), "photo.jpg", "/fixture/photo.jpg",
+            "photo.jpg", 100L, 0L, "jpg", true)
+        val state = CleanerUiState(hasBroadAccess = true, deepAccessEpoch = 5L,
+            bigFiles = listOf(file), bigFilesScanned = true, historicalIndexPreview = true,
+            fileExtensionFilter = "jpg", indexedFilesChecked = 7)
+        val revoked = state.withDeepAccessLost()
+        assertFalse(revoked.hasBroadAccess)
+        assertEquals(6L, revoked.deepAccessEpoch)
+        assertTrue(revoked.bigFiles.isEmpty())
+        assertFalse(revoked.bigFilesScanned)
+        assertFalse(revoked.historicalIndexPreview)
+        assertEquals(0, revoked.indexedFilesChecked)
+        assertEquals("jpg", revoked.fileExtensionFilter)
+    }
+
+    @Test fun revokeThenRegrantBeforeQueueJoinRetainsStickyReasonAndFifo() {
+        val current = ScanAccessToken()
+        assertFalse(current.revoked)
+        current.revoke()
+        val restored = CleanerUiState(hasBroadAccess = true)
+        assertTrue(restored.hasBroadAccess)
+        assertTrue(current.revoked)
+        assertEquals(listOf("large", "folders", "duplicates"), recoveredBentoScans("large", listOf("folders", "duplicates")))
+        assertFalse(ScanAccessToken().revoked)
+    }
+
+    @Test fun detachedProgressAfterRevocationCannotRepopulateStateEvenWithMatchingGeneration() {
+        val state = CleanerUiState(hasBroadAccess = false, scanning = true)
+        assertSame(state, state.updateIfCurrentScan(4L, 4L) { it.copy(indexedFilesChecked = 100) })
+    }
 }
