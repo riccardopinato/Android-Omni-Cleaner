@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.storage.StorageManager
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CancellationException
@@ -58,6 +59,66 @@ internal fun omniUniqueUris(items: List<OmniDiscoveredMedia>): List<OmniDiscover
     items.distinctBy { it.uri.toString() }
 
 internal class OmniSourceCoverageScanner {
+    private data class SafChild(
+        val uri: Uri,
+        val mimeType: String,
+        val name: String?,
+        val sizeBytes: Long,
+        val modifiedMillis: Long,
+    )
+
+    private fun hasSafReadGrant(context: Context, treeUri: Uri): Boolean =
+        context.contentResolver.persistedUriPermissions.any { it.uri == treeUri && it.isReadPermission }
+
+    private suspend fun listSafChildren(context: Context, folder: Uri): OmniSafFolderListing<SafChild> =
+        omniReadSafFolder { result ->
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+                folder, DocumentsContract.getDocumentId(folder),
+            )
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            )
+            val cursor = context.contentResolver.query(childrenUri, projection, null, null, null)
+                ?: return@omniReadSafFolder false
+            cursor.use { c ->
+                val ixId = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val ixMime = c.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val ixName = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val ixSize = c.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val ixModified = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+                while (c.moveToNext()) {
+                    coroutineContext.ensureActive()
+                    val docId = c.getString(ixId)
+                    val mime = c.getString(ixMime)
+                    if (docId.isNullOrBlank() || mime.isNullOrBlank()) {
+                        result.recordUnreadable()
+                        continue
+                    }
+                    val name = if (ixName >= 0) c.getString(ixName) else null
+                    if (name.isNullOrBlank() && mime != DocumentsContract.Document.MIME_TYPE_DIR) {
+                        result.recordUnreadable()
+                    }
+                    val bytes = if (ixSize >= 0 && !c.isNull(ixSize)) c.getLong(ixSize).coerceAtLeast(0L) else 0L
+                    val modified = if (ixModified >= 0 && !c.isNull(ixModified)) c.getLong(ixModified).coerceAtLeast(0L) else 0L
+                    result.children += SafChild(
+                        DocumentsContract.buildDocumentUriUsingTree(folder, docId),
+                        mime, name, bytes, modified,
+                    )
+                }
+                coroutineContext.ensureActive()
+                val extras = c.extras
+                result.noteProviderState(
+                    extras?.getBoolean(DocumentsContract.EXTRA_LOADING, false) ?: false,
+                    extras?.getString(DocumentsContract.EXTRA_ERROR),
+                )
+            }
+            true
+        }
+
     suspend fun discover(context: Context, maxVisiblePerSource: Int = 400, nameQuery: String = ""): OmniScanCoverageResult =
         withContext(Dispatchers.IO) {
             val sources = ArrayList<OmniScanCoverageSource>()
@@ -169,55 +230,85 @@ internal class OmniSourceCoverageScanner {
                 val budget = OmniBoundedCoverage(cap)
                 var unreadable = 0
                 try {
-                    val root = DocumentFile.fromTreeUri(context, permission.uri)
-                    if (root == null || !root.isDirectory || !root.canRead()) {
+                    if (!hasSafReadGrant(context, permission.uri)) {
                         sources += OmniScanCoverageSource(id, OmniScanSourceKind.SAF_TREE, "Cartella SAF autorizzata",
-                            OmniScanCoverageStatus.UNAVAILABLE, 0, 0,
-                            "Cartella non leggibile o provider non disponibile.")
+                            OmniScanCoverageStatus.DENIED, 0, 0, "Permesso revocato o accesso negato.")
                         continue
                     }
-                    val stack = ArrayDeque<DocumentFile>()
-                    stack.add(root)
+                    val root = DocumentFile.fromTreeUri(context, permission.uri)
+                    if (root == null || !root.isDirectory || !root.canRead()) {
+                        val status = omniSafUnreadableRootStatus(hasSafReadGrant(context, permission.uri))
+                        sources += OmniScanCoverageSource(id, OmniScanSourceKind.SAF_TREE, "Cartella SAF autorizzata",
+                            status, 0, 0,
+                            if (status == OmniScanCoverageStatus.DENIED) "Permesso revocato o accesso negato."
+                            else "Cartella non leggibile o provider non disponibile.")
+                        continue
+                    }
+                    val sourceResources = ArrayList<OmniDiscoveredMedia>()
+                    val visitedFolders = HashSet<Uri>()
+                    val stack = ArrayDeque<Uri>()
+                    stack.add(root.uri)
                     while (stack.isNotEmpty() && !budget.reachedLimit) {
                         coroutineContext.ensureActive()
                         val folder = stack.removeLast()
-                        val children = try { folder.listFiles() }
-                        catch (_: Exception) { unreadable++; continue }
+                        if (!visitedFolders.add(folder)) { unreadable++; continue }
+                        val listing = try {
+                            listSafChildren(context, folder)
+                        } catch (denied: SecurityException) {
+                            val stillGranted = hasSafReadGrant(context, permission.uri)
+                            if (omniSafDenialIsSourceWide(folder == root.uri, stillGranted)) throw denied
+                            unreadable++
+                            continue
+                        }
+                        unreadable += listing.unreadable
+                        val children = listing.children
                         for (childIndex in children.indices) {
                             coroutineContext.ensureActive()
                             val child = children[childIndex]
-                            if (child.isDirectory) {
-                                stack.add(child)
-                            } else if (child.isFile &&
-                                (needle.isEmpty() || child.name.orEmpty().contains(needle, ignoreCase = true))
-                            ) {
+                            if (child.mimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
+                                stack.add(child.uri)
+                            } else if (needle.isEmpty() || child.name.orEmpty().contains(needle, ignoreCase = true)) {
                                 budget.recordMatch(childIndex, children.size)
-                                resources += OmniDiscoveredMedia(
+                                sourceResources += OmniDiscoveredMedia(
                                     id, child.uri, child.name ?: "Documento",
-                                    child.length().coerceAtLeast(0L),
-                                    child.lastModified().coerceAtLeast(0L), child.type,
+                                    child.sizeBytes, child.modifiedMillis, child.mimeType,
                                 )
                             }
                             if (budget.reachedLimit) break
                         }
                     }
-                    sources += OmniScanCoverageSource(
-                        id, OmniScanSourceKind.SAF_TREE, "Cartella SAF autorizzata",
-                        budget.status(stack.isNotEmpty(), unreadable),
-                        budget.scannedCount, unreadable,
-                        when {
-                            budget.hasUnvisitedWork(stack.isNotEmpty()) ->
-                                "Anteprima parziale: altri elementi non verificati."
-                            unreadable > 0 -> "Cartella parzialmente leggibile."
-                            else -> "Sorgente concessa dall'utente. Nessuna eliminazione automatica dei documenti."
-                        },
-                    )
+                    // The provider can return cached rows even after a grant is
+                    // revoked. Recheck the exact grant before exposing any row.
+                    coroutineContext.ensureActive()
+                    val currentGrant = hasSafReadGrant(context, permission.uri)
+                    coroutineContext.ensureActive()
+                    if (!omniSafPublishIfGranted(currentGrant) {
+                            sources += OmniScanCoverageSource(
+                                id, OmniScanSourceKind.SAF_TREE, "Cartella SAF autorizzata",
+                                budget.status(stack.isNotEmpty(), unreadable),
+                                budget.scannedCount, unreadable,
+                                when {
+                                    budget.hasUnvisitedWork(stack.isNotEmpty()) ->
+                                        "Anteprima parziale: altri elementi non verificati."
+                                    unreadable > 0 -> "Cartella parzialmente leggibile."
+                                    else -> "Sorgente concessa dall'utente. Nessuna eliminazione automatica dei documenti."
+                                },
+                            )
+                            resources += sourceResources
+                        }) {
+                        sources += OmniScanCoverageSource(id, OmniScanSourceKind.SAF_TREE, "Cartella SAF autorizzata",
+                            OmniScanCoverageStatus.DENIED, 0, unreadable, "Permesso revocato o accesso negato.")
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (_: SecurityException) {
+                    sources += OmniScanCoverageSource(id, OmniScanSourceKind.SAF_TREE, "Cartella SAF autorizzata",
+                        OmniScanCoverageStatus.DENIED, 0, unreadable + 1,
+                        "Permesso revocato o accesso negato.")
                 } catch (_: Exception) {
                     sources += OmniScanCoverageSource(id, OmniScanSourceKind.SAF_TREE, "Cartella SAF autorizzata",
-                        OmniScanCoverageStatus.DENIED, budget.scannedCount, unreadable + 1,
-                        "Permesso revocato o provider non disponibile.")
+                        OmniScanCoverageStatus.UNAVAILABLE, 0, unreadable + 1,
+                        "Cartella non leggibile o provider non disponibile.")
                 }
             }
 
@@ -276,6 +367,27 @@ internal class OmniSourceCoverageScanner {
                     )
                 }
             }
+            // Other volumes may take time after a SAF source was committed.
+            // Reconcile against one current persisted-read snapshot before returning.
+            coroutineContext.ensureActive()
+            val currentSafReadIds = context.contentResolver.persistedUriPermissions
+                .filter { it.isReadPermission }
+                .mapTo(HashSet()) { "saf:${it.uri}" }
+            coroutineContext.ensureActive()
+            omniReconcileSafReadGrants(
+                sources,
+                resources,
+                currentSafReadIds,
+                safSourceId = { source -> source.id.takeIf { source.kind == OmniScanSourceKind.SAF_TREE } },
+                resourceSourceId = { it.sourceId },
+                deny = { source -> source.copy(
+                    status = OmniScanCoverageStatus.DENIED,
+                    scannedCount = 0,
+                    unreadable = source.unreadable + 1,
+                    detail = "Permesso revocato o accesso negato.",
+                ) },
+            )
+            coroutineContext.ensureActive()
             OmniScanCoverageResult(sources, omniUniqueUris(resources))
         }
 }
