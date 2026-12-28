@@ -149,6 +149,37 @@ internal fun CleanerUiState.updateIfCurrentExtensionScan(
         updateIfCurrentScan(currentGeneration, operationGeneration, update)
     else this
 
+/** Folder results are complete only for the effective byte threshold scanned. */
+internal fun CleanerUiState.withFolderThreshold(
+    value: String = thresholdValue,
+    unit: ThresholdUnit = thresholdUnit,
+): CleanerUiState {
+    val updated = copy(thresholdValue = value, thresholdUnit = unit)
+    return if (updated.folderThresholdBytes == folderThresholdBytes) updated
+    else updated.copy(folders = emptyList(), foldersScanned = false)
+}
+
+internal fun CleanerUiState.updateIfCurrentFolderScan(
+    currentGeneration: Long,
+    operationGeneration: Long,
+    operationThresholdBytes: Long,
+    scannedFolders: List<FolderItem>,
+): CleanerUiState =
+    if (folderThresholdBytes == operationThresholdBytes)
+        updateIfCurrentScan(currentGeneration, operationGeneration) {
+            it.copy(folders = scannedFolders, foldersScanned = true)
+        }
+    else this
+
+/** Historical hydration may fill an absent result, but never a changed scope. */
+internal fun CleanerUiState.withHistoricalFoldersIfMatching(
+    operationThresholdBytes: Long,
+    scannedFolders: List<FolderItem>,
+): CleanerUiState =
+    if (hasBroadAccess && !scanning && !foldersScanned && folderThresholdBytes == operationThresholdBytes)
+        copy(folders = scannedFolders, foldersScanned = true)
+    else this
+
 internal fun CleanerUiState.withFileExtensionFilter(extension: String?): CleanerUiState {
     val normalized = extension
         ?.trim()
@@ -274,6 +305,7 @@ internal class CleanerController(
         val root = StorageAccess.primaryRoot()
         val generation = StorageInventoryRepository.currentInvalidationGeneration()
         val scanEpoch = scanGeneration
+        val folderThreshold = state.folderThresholdBytes
         cachedHydrationJob = scope.launch {
             try {
                 val snapshot = StorageInventoryRepository.reusableSnapshotOrNull(root) ?: return@launch
@@ -289,7 +321,7 @@ internal class CleanerController(
                 }
                 val folders = fileScanner.scanFoldersFromInventory(
                     root = root, inventory = inventory,
-                    smallFolderThresholdBytes = state.folderThresholdBytes,
+                    smallFolderThresholdBytes = folderThreshold,
                 )
                 if (hasLiveDeepAccess() && !state.scanning && scanEpoch == scanGeneration &&
                     generation == StorageInventoryRepository.currentInvalidationGeneration() &&
@@ -299,12 +331,14 @@ internal class CleanerController(
                     state = state.copy(
                         overview = state.overview ?: overview,
                         bigFiles = if (state.bigFilesScanned) state.bigFiles else large,
-                        folders = if (state.foldersScanned) state.folders else folders,
                         bigFilesScanned = true,
-                        foldersScanned = true,
                         historicalIndexPreview = true,
-                    )
-                    lastHydratedIndexAt = saved.completedAtMillis
+                    ).withHistoricalFoldersIfMatching(folderThreshold, folders)
+                    // A threshold changed during hydration; let the next open
+                    // derive its matching result from the same reusable index.
+                    if (state.folderThresholdBytes == folderThreshold) {
+                        lastHydratedIndexAt = saved.completedAtMillis
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -368,20 +402,29 @@ internal class CleanerController(
     }
 
     fun scanFolders() = runScan(uiContext.getString(R.string.module_folders)) { operationGeneration ->
+        val folderThreshold = state.folderThresholdBytes
         val folders = fileScanner.scanFolders(
             root = StorageAccess.primaryRoot(),
-            smallFolderThresholdBytes = state.folderThresholdBytes,
+            smallFolderThresholdBytes = folderThreshold,
         )
-        publishScanUpdate(operationGeneration) { it.copy(folders = folders, foldersScanned = true) }
+        if (hasLiveDeepAccess()) state = state.updateIfCurrentFolderScan(
+            scanGeneration, operationGeneration, folderThreshold, folders,
+        )
+    }
+
+    private fun updateFolderThreshold(value: String = state.thresholdValue, unit: ThresholdUnit = state.thresholdUnit) {
+        val previousBytes = state.folderThresholdBytes
+        state = state.withFolderThreshold(value, unit)
+        if (state.folderThresholdBytes != previousBytes) lastHydratedIndexAt = -1L
     }
 
     fun updateThresholdValue(value: String) {
         val normalized = value.filter(Char::isDigit).take(9)
-        state = state.copy(thresholdValue = normalized)
+        updateFolderThreshold(value = normalized)
     }
 
     fun updateThresholdUnit(unit: ThresholdUnit) {
-        state = state.copy(thresholdUnit = unit)
+        updateFolderThreshold(unit = unit)
     }
 
     fun scanBigFiles(
