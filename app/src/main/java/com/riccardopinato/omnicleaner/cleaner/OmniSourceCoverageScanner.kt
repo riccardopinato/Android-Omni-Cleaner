@@ -25,8 +25,6 @@ internal enum class OmniScanSourceKind {
     PRIMARY_FILES, MEDIASTORE, SAF_TREE, SECONDARY_VOLUME,
 }
 
-internal enum class OmniScanCoverageStatus { COMPLETE, PARTIAL, DENIED, UNAVAILABLE }
-
 internal data class OmniDiscoveredMedia(
     val sourceId: String,
     val uri: Uri,
@@ -168,46 +166,57 @@ internal class OmniSourceCoverageScanner {
             for (permission in treePermissions) {
                 coroutineContext.ensureActive()
                 val id = "saf:${permission.uri}"
-                var found = 0
+                val budget = OmniBoundedCoverage(cap)
                 var unreadable = 0
                 try {
                     val root = DocumentFile.fromTreeUri(context, permission.uri)
+                    if (root == null || !root.isDirectory || !root.canRead()) {
+                        sources += OmniScanCoverageSource(id, OmniScanSourceKind.SAF_TREE, "Cartella SAF autorizzata",
+                            OmniScanCoverageStatus.UNAVAILABLE, 0, 0,
+                            "Cartella non leggibile o provider non disponibile.")
+                        continue
+                    }
                     val stack = ArrayDeque<DocumentFile>()
-                    if (root != null) stack.add(root)
-                    while (stack.isNotEmpty() && found < cap) {
+                    stack.add(root)
+                    while (stack.isNotEmpty() && !budget.reachedLimit) {
                         coroutineContext.ensureActive()
                         val folder = stack.removeLast()
                         val children = try { folder.listFiles() }
                         catch (_: Exception) { unreadable++; continue }
-                        for (child in children) {
+                        for (childIndex in children.indices) {
                             coroutineContext.ensureActive()
+                            val child = children[childIndex]
                             if (child.isDirectory) {
                                 stack.add(child)
                             } else if (child.isFile &&
                                 (needle.isEmpty() || child.name.orEmpty().contains(needle, ignoreCase = true))
                             ) {
-                                found++
-                                if (found <= cap) resources += OmniDiscoveredMedia(
+                                budget.recordMatch(childIndex, children.size)
+                                resources += OmniDiscoveredMedia(
                                     id, child.uri, child.name ?: "Documento",
                                     child.length().coerceAtLeast(0L),
                                     child.lastModified().coerceAtLeast(0L), child.type,
                                 )
                             }
-                            if (found >= cap) break
+                            if (budget.reachedLimit) break
                         }
                     }
                     sources += OmniScanCoverageSource(
                         id, OmniScanSourceKind.SAF_TREE, "Cartella SAF autorizzata",
-                        if (stack.isNotEmpty() || unreadable > 0) OmniScanCoverageStatus.PARTIAL
-                        else OmniScanCoverageStatus.COMPLETE,
-                        found, unreadable,
-                        "Sorgente concessa dall'utente. Nessuna eliminazione automatica dei documenti.",
+                        budget.status(stack.isNotEmpty(), unreadable),
+                        budget.scannedCount, unreadable,
+                        when {
+                            budget.hasUnvisitedWork(stack.isNotEmpty()) ->
+                                "Anteprima parziale: altri elementi non verificati."
+                            unreadable > 0 -> "Cartella parzialmente leggibile."
+                            else -> "Sorgente concessa dall'utente. Nessuna eliminazione automatica dei documenti."
+                        },
                     )
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     sources += OmniScanCoverageSource(id, OmniScanSourceKind.SAF_TREE, "Cartella SAF autorizzata",
-                        OmniScanCoverageStatus.DENIED, found, unreadable + 1,
+                        OmniScanCoverageStatus.DENIED, budget.scannedCount, unreadable + 1,
                         "Permesso revocato o provider non disponibile.")
                 }
             }
@@ -224,12 +233,12 @@ internal class OmniSourceCoverageScanner {
                             0, 0, "Volume smontato o non leggibile.")
                         continue
                     }
-                    var count = 0
+                    val budget = OmniBoundedCoverage(cap)
                     var unreadable = 0
                     val visited = HashSet<String>()
                     val stack = ArrayDeque<File>()
                     stack.add(path)
-                    while (stack.isNotEmpty() && count < cap) {
+                    while (stack.isNotEmpty() && !budget.reachedLimit) {
                         coroutineContext.ensureActive()
                         val folder = stack.removeLast()
                         val canonical = runCatching { folder.canonicalPath }.getOrNull()
@@ -237,29 +246,33 @@ internal class OmniSourceCoverageScanner {
                         if (folder != path && FileInventoryPolicy.shouldIgnore(path, folder)) continue
                         val children = folder.listFiles()
                         if (children == null) { unreadable++; continue }
-                        for (child in children) {
+                        for (childIndex in children.indices) {
                             coroutineContext.ensureActive()
+                            val child = children[childIndex]
                             if (child.isDirectory) stack.add(child)
                             else if (child.isFile &&
                                 (needle.isEmpty() || child.name.contains(needle, ignoreCase = true))
                             ) {
-                                count++
-                                if (count <= cap) resources += OmniDiscoveredMedia(
+                                budget.recordMatch(childIndex, children.size)
+                                resources += OmniDiscoveredMedia(
                                     id, Uri.fromFile(child), child.name,
                                     child.length().coerceAtLeast(0L),
                                     child.lastModified().coerceAtLeast(0L), null,
                                 )
                             }
-                            if (count >= cap) break
+                            if (budget.reachedLimit) break
                         }
                     }
                     sources += OmniScanCoverageSource(id, OmniScanSourceKind.SECONDARY_VOLUME,
                         volume.getDescription(context),
-                        if (stack.isNotEmpty() || unreadable > 0) OmniScanCoverageStatus.PARTIAL
-                        else OmniScanCoverageStatus.COMPLETE,
-                        count, unreadable,
-                        if (stack.isNotEmpty()) "Anteprima parziale: altri file non ancora indicizzati."
-                        else "File accessibili nella memoria esterna.",
+                        budget.status(stack.isNotEmpty(), unreadable),
+                        budget.scannedCount, unreadable,
+                        when {
+                            budget.hasUnvisitedWork(stack.isNotEmpty()) ->
+                                "Anteprima parziale: altri elementi non verificati."
+                            unreadable > 0 -> "Sorgente parzialmente leggibile."
+                            else -> "File accessibili nella memoria esterna."
+                        },
                     )
                 }
             }
