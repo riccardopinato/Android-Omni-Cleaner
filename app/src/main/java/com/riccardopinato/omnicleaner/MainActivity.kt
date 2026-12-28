@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        omniCleanerViewModel.cleanerController.refreshAccessAndStorage()
         // Schedule only lightweight checks; WorkManager performs slow I/O off UI.
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching { BackgroundIndexScheduler.onAppOpened(applicationContext) }

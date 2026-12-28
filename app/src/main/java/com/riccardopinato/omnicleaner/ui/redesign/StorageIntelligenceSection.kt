@@ -65,6 +65,7 @@ import java.util.Locale
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun StorageIntelligenceSection(
+    controller: com.riccardopinato.omnicleaner.ui.CleanerController,
     onOpenAdvanced: () -> Unit,
     onOpenLargeFiles: () -> Unit,
 ) {
@@ -82,31 +83,57 @@ internal fun StorageIntelligenceSection(
     var searchPage by remember { mutableStateOf<StorageFileSearchPage?>(null) }
     var selectedFiles by remember { mutableStateOf<Map<String, CleanupFileSnapshot>>(emptyMap()) }
     var previewFile by remember { mutableStateOf<File?>(null) }
+    var reportGeneration by remember { mutableStateOf<Long?>(null) }
+    fun clearReport() {
+        report = null
+        reportGeneration = null
+        searchPage = null
+        selectedFiles = emptyMap()
+        previewFile = null
+        folder = null
+    }
+    fun mayPublish(generation: Long): Boolean {
+        return controller.hasLiveDeepAccess() &&
+            generation == StorageInventoryRepository.currentInvalidationGeneration()
+    }
+    fun admitSelection(): Boolean {
+        val generation = reportGeneration
+        if (generation != null && mayPublish(generation)) return true
+        clearReport()
+        return false
+    }
     LaunchedEffect(report) { selectedFiles = emptyMap() }
 
     // Hydrate only an unchanged SQLite snapshot; never trigger a cold scan here.
     // If metadata cannot be reused, the saved summary stays visibly historical.
     LaunchedEffect(context, savedIndex.completedAtMillis) {
-        if (savedIndex.completedAtMillis > 0L && !loading) {
+        if (savedIndex.completedAtMillis > 0L && !savedIndex.dirty && !loading && controller.hasLiveDeepAccess()) {
+            val generation = StorageInventoryRepository.currentInvalidationGeneration()
             val root = StorageAccess.primaryRoot()
             val existing = StorageInventoryRepository.reusableSnapshotOrNull(root)
             if (existing != null) {
-                report = withContext(Dispatchers.Default) {
+                val next = withContext(Dispatchers.Default) {
                     StorageIntelligenceAnalyzer().fromInventory(root, existing.inventory)
                 }
+                if (mayPublish(generation)) {
+                    report = next
+                    reportGeneration = generation
+                } else clearReport()
             }
         }
     }
 
     LaunchedEffect(report, query, folder, minimumBytes, visibleLimit) {
         val snapshot = report
-        searchPage = if (snapshot == null) null else withContext(Dispatchers.Default) {
-            snapshot.search(
-                text = query,
-                folder = folder,
-                minimumBytes = minimumBytes,
-                limit = visibleLimit,
-            )
+        val generation = reportGeneration
+        if (snapshot == null || generation == null) {
+            searchPage = null
+        } else {
+            val nextPage = withContext(Dispatchers.Default) {
+                snapshot.search(text = query, folder = folder, minimumBytes = minimumBytes, limit = visibleLimit)
+            }
+            if (mayPublish(generation) && report === snapshot) searchPage = nextPage
+            else if (!mayPublish(generation)) clearReport()
         }
     }
 
@@ -135,7 +162,7 @@ internal fun StorageIntelligenceSection(
         }
         OmniActionButton(
             onClick = {
-                if (!loading) {
+                if (!loading && controller.hasLiveDeepAccess()) {
                     loading = true
                     failed = false
                     scope.launch {
@@ -146,6 +173,7 @@ internal fun StorageIntelligenceSection(
                             val mediaBefore = BackgroundIndexStore.mediaRevision(context.applicationContext)
                             val inventory = StorageInventoryRepository.snapshot(root, forceRefresh = true).inventory
                             val mediaAfter = BackgroundIndexStore.mediaRevision(context.applicationContext)
+                            if (!mayPublish(previousGeneration)) { clearReport(); return@launch }
                             if (mediaBefore == null || mediaAfter == null || mediaBefore == mediaAfter) {
                                 StorageInventoryRepository.publishCompletedIndexIfCurrent(
                                     root = root,
@@ -159,12 +187,15 @@ internal fun StorageIntelligenceSection(
                             val next = withContext(Dispatchers.Default) {
                                 StorageIntelligenceAnalyzer().fromInventory(root, inventory)
                             }
+                            if (!mayPublish(previousGeneration)) { clearReport(); return@launch }
                             report = next
+                            reportGeneration = previousGeneration
                             folder = null
                             visibleLimit = 20
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
+                            if (!controller.hasLiveDeepAccess()) clearReport()
                             failed = true
                         } finally {
                             StorageInventoryRepository.endUserScan()
@@ -374,6 +405,7 @@ internal fun StorageIntelligenceSection(
                                 expectedModified = entry.lastModified,
                             )
                             fun select(value: Boolean) {
+                                if (!admitSelection()) return
                                 selectedFiles = if (value) selectedFiles + (path to snapshot)
                                     else selectedFiles - path
                             }
@@ -382,7 +414,7 @@ internal fun StorageIntelligenceSection(
                                     .combinedClickable(
                                         role = Role.Checkbox,
                                         onClick = { select(!checked) },
-                                        onLongClick = { previewFile = file },
+                                        onLongClick = { if (admitSelection()) previewFile = file },
                                     )
                                     .padding(vertical = 3.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -502,7 +534,7 @@ internal fun StorageIntelligenceSection(
             selected = key in selectedFiles,
             onSelectedChange = { checked ->
                 val hit = searchPage?.files?.firstOrNull { it.relativePath == key }
-                if (hit != null) {
+                if (hit != null && admitSelection()) {
                     val snapshot = CleanupFileSnapshot(
                         file = preview,
                         expectedBytes = hit.bytes,

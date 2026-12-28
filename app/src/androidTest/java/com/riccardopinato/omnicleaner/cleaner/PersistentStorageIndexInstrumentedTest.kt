@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.ensureActive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -393,4 +394,74 @@ class PersistentStorageIndexInstrumentedTest {
         }
     }
 
+
+    @Test fun invalidatedPostCommitIndexCannotBecomeReusable() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "reconcile-invalidate-${UUID.randomUUID()}.db"
+        val root = File(context.cacheDir, "reconcile-invalidate-${UUID.randomUUID()}").apply { mkdirs() }
+        try {
+            File(root, "first.bin").writeText("fixture")
+            val index = PersistentStorageIndex(context, databaseName)
+            val inventory = FileInventoryScanner().collect(root)
+            var reachedPostCommit = false
+            var metricsPublished = false
+            val now = System.currentTimeMillis()
+            index.reconcileFull(root, inventory, now,
+                onMetrics = { metricsPublished = true },
+                publishHealthy = {
+                    // This callback runs after the transaction commit, not before.
+                    reachedPostCommit = true
+                    index.markStale()
+                    false
+                },
+            )
+            assertTrue(reachedPostCommit)
+            assertTrue(!metricsPublished)
+            assertNull(index.loadReusableSnapshot(root, now, 60_000L))
+            index.reconcileFull(root, inventory, now)
+            assertNotNull(index.loadReusableSnapshot(root, now, 60_000L))
+        } finally {
+            context.deleteDatabase(databaseName)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun cancelledAfterCommitDoesNotPublishHealthyMarker() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val databaseName = "reconcile-cancel-${UUID.randomUUID()}.db"
+        val root = File(context.cacheDir, "reconcile-cancel-${UUID.randomUUID()}").apply { mkdirs() }
+        try {
+            File(root, "first.bin").writeText("fixture")
+            val index = PersistentStorageIndex(context, databaseName)
+            val inventory = FileInventoryScanner().collect(root)
+            val now = System.currentTimeMillis()
+            var reachedPostCommit = false
+            var metricsPublished = false
+            val operation = kotlinx.coroutines.Job()
+            try {
+                index.reconcileFull(root, inventory, now,
+                    onMetrics = { metricsPublished = true },
+                    publishHealthy = {
+                        reachedPostCommit = true
+                        operation.cancel()
+                        operation.ensureActive()
+                        error("Cancelled operation must never mark index healthy")
+                    },
+                )
+                throw AssertionError("Cancellation not propagated")
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                // A real cancelled coroutine Job is observed after SQLite commit.
+            }
+            assertTrue(reachedPostCommit)
+            assertTrue(!metricsPublished)
+            assertNull(index.loadReusableSnapshot(root, now, 60_000L))
+            index.reconcileFull(root, inventory, now)
+            assertNotNull(index.loadReusableSnapshot(root, now, 60_000L))
+        } finally {
+            context.deleteDatabase(databaseName)
+            context.getSharedPreferences("storage_index_state_$databaseName",
+                android.content.Context.MODE_PRIVATE).edit().clear().commit()
+            root.deleteRecursively()
+        }
+    }
 }

@@ -6,10 +6,65 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import com.riccardopinato.omnicleaner.cleaner.BigFileItem
 import com.riccardopinato.omnicleaner.cleaner.DuplicateGroup
+import com.riccardopinato.omnicleaner.cleaner.FolderItem
+import com.riccardopinato.omnicleaner.cleaner.FolderStatus
+import com.riccardopinato.omnicleaner.cleaner.ThresholdUnit
 import java.io.File
 import org.junit.Test
 
 class CleanerScanGenerationTest {
+    private val folder = FolderItem(File("/fixture/folder"), "folder", "/fixture/folder",
+        "folder", 1024L, FolderStatus.BELOW_THRESHOLD, fileCount = 1, subfolderCount = 0)
+
+    @Test fun changedEffectiveThresholdDropsOnlyStaleFolderResult() {
+        val state = CleanerUiState(hasBroadAccess = true, thresholdValue = "1",
+            thresholdUnit = ThresholdUnit.MB, foldersScanned = true, folders = listOf(folder),
+            duplicatesScanned = true, bigFilesScanned = true)
+        val equivalent = state.withFolderThreshold("1024", ThresholdUnit.KB)
+        assertTrue(equivalent.foldersScanned)
+        assertEquals(listOf(folder), equivalent.folders)
+        val changed = equivalent.withFolderThreshold("1", ThresholdUnit.BYTES)
+        assertFalse(changed.foldersScanned)
+        assertTrue(changed.folders.isEmpty())
+        assertTrue(changed.duplicatesScanned && changed.bigFilesScanned)
+        val zero = changed.withFolderThreshold("0", ThresholdUnit.KB)
+        assertTrue(zero.copy(folders = listOf(folder), foldersScanned = true)
+            .withFolderThreshold("", ThresholdUnit.MB).foldersScanned)
+    }
+
+    @Test fun folderCompletionRequiresMatchingThresholdGenerationAndAccess() {
+        val active = CleanerUiState(hasBroadAccess = true, scanning = true)
+        val captured = active.folderThresholdBytes
+        val changed = active.withFolderThreshold("1", ThresholdUnit.KB)
+        assertSame(changed, changed.updateIfCurrentFolderScan(8L, 8L, captured, listOf(folder)))
+        assertSame(active, active.updateIfCurrentFolderScan(9L, 8L, captured, listOf(folder)))
+        val cancelled = active.copy(scanning = false)
+        assertSame(cancelled, cancelled.updateIfCurrentFolderScan(8L, 8L, captured, listOf(folder)))
+        val revoked = active.copy(hasBroadAccess = false)
+        assertSame(revoked, revoked.updateIfCurrentFolderScan(8L, 8L, captured, listOf(folder)))
+        val matching = active.updateIfCurrentFolderScan(8L, 8L, captured, listOf(folder))
+        assertTrue(matching.foldersScanned)
+        assertEquals(listOf(folder), matching.folders)
+        assertTrue(changed.withFolderThreshold("10", ThresholdUnit.MB)
+            .updateIfCurrentFolderScan(8L, 8L, captured, listOf(folder)).foldersScanned)
+    }
+
+    @Test fun historicalHydrationCannotPublishWrongScopeOrReplaceFreshResults() {
+        val active = CleanerUiState(hasBroadAccess = true)
+        val captured = active.folderThresholdBytes
+        val changed = active.withFolderThreshold("1", ThresholdUnit.BYTES)
+        assertSame(changed, changed.withHistoricalFoldersIfMatching(captured, listOf(folder)))
+        val scanning = active.copy(scanning = true)
+        assertSame(scanning, scanning.withHistoricalFoldersIfMatching(captured, listOf(folder)))
+        val revoked = active.copy(hasBroadAccess = false)
+        assertSame(revoked, revoked.withHistoricalFoldersIfMatching(captured, listOf(folder)))
+        val fresh = active.copy(foldersScanned = true)
+        assertSame(fresh, fresh.withHistoricalFoldersIfMatching(captured, listOf(folder)))
+        val hydrated = active.withHistoricalFoldersIfMatching(captured, listOf(folder))
+        assertTrue(hydrated.foldersScanned)
+        assertEquals(listOf(folder), hydrated.folders)
+    }
+
     @Test fun delayedProgressAndPhaseFromReplacedScanLeaveCurrentStateUntouched() {
         var generation = 10L
         var state = CleanerUiState(hasBroadAccess = true, scanning = true, currentOperation = "old", indexedFilesChecked = 7)
@@ -119,5 +174,37 @@ class CleanerScanGenerationTest {
         val revoked = active.copy(hasBroadAccess = false)
         assertSame(revoked, revoked.updateIfCurrentExtensionScan(8L, 8L, "pdf", update))
         assertTrue(active.updateIfCurrentExtensionScan(8L, 8L, "pdf", update).bigFilesScanned)
+    }
+
+    @Test fun idleRevocationDropsPrivateResultAndSelectionEpochWithoutChangingFilter() {
+        val file = BigFileItem(File("/fixture/photo.jpg"), "photo.jpg", "/fixture/photo.jpg",
+            "photo.jpg", 100L, 0L, "jpg", true)
+        val state = CleanerUiState(hasBroadAccess = true, deepAccessEpoch = 5L,
+            bigFiles = listOf(file), bigFilesScanned = true, historicalIndexPreview = true,
+            fileExtensionFilter = "jpg", indexedFilesChecked = 7)
+        val revoked = state.withDeepAccessLost()
+        assertFalse(revoked.hasBroadAccess)
+        assertEquals(6L, revoked.deepAccessEpoch)
+        assertTrue(revoked.bigFiles.isEmpty())
+        assertFalse(revoked.bigFilesScanned)
+        assertFalse(revoked.historicalIndexPreview)
+        assertEquals(0, revoked.indexedFilesChecked)
+        assertEquals("jpg", revoked.fileExtensionFilter)
+    }
+
+    @Test fun revokeThenRegrantBeforeQueueJoinRetainsStickyReasonAndFifo() {
+        val current = ScanAccessToken()
+        assertFalse(current.revoked)
+        current.revoke()
+        val restored = CleanerUiState(hasBroadAccess = true)
+        assertTrue(restored.hasBroadAccess)
+        assertTrue(current.revoked)
+        assertEquals(listOf("large", "folders", "duplicates"), recoveredBentoScans("large", listOf("folders", "duplicates")))
+        assertFalse(ScanAccessToken().revoked)
+    }
+
+    @Test fun detachedProgressAfterRevocationCannotRepopulateStateEvenWithMatchingGeneration() {
+        val state = CleanerUiState(hasBroadAccess = false, scanning = true)
+        assertSame(state, state.updateIfCurrentScan(4L, 4L) { it.copy(indexedFilesChecked = 100) })
     }
 }
