@@ -5,6 +5,10 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import com.riccardopinato.omnicleaner.cleaner.BigFileItem
+import com.riccardopinato.omnicleaner.cleaner.BigFileSizeFilter
+import com.riccardopinato.omnicleaner.cleaner.FileInventory
+import com.riccardopinato.omnicleaner.cleaner.FileScanner
+import com.riccardopinato.omnicleaner.cleaner.IndexedFile
 import com.riccardopinato.omnicleaner.cleaner.DuplicateGroup
 import com.riccardopinato.omnicleaner.cleaner.FolderItem
 import com.riccardopinato.omnicleaner.cleaner.FolderStatus
@@ -63,6 +67,67 @@ class CleanerScanGenerationTest {
         val hydrated = active.withHistoricalFoldersIfMatching(captured, listOf(folder))
         assertTrue(hydrated.foldersScanned)
         assertEquals(listOf(folder), hydrated.folders)
+    }
+
+    @Test fun historicalProjectionFiltersBeforeBoundedResultsAndUsesCapturedSize() {
+        val megabyte = 1024L * 1024L
+        val biggerNonMatching = (1..500).map { n ->
+            IndexedFile(File("/fixture/photo$n.jpg"), 600L * megabyte, 0L)
+        }
+        val wanted = IndexedFile(File("/fixture/report.pdf"), 200L * megabyte, 0L)
+        val belowThreshold = IndexedFile(File("/fixture/small.pdf"), 20L * megabyte, 0L)
+        val inventory = FileInventory(biggerNonMatching + wanted + belowThreshold, 0, 0)
+        val active = CleanerUiState(hasBroadAccess = true, fileExtensionFilter = "pdf")
+        val captured = active.historicalLargeFileScope()
+        val scanner = FileScanner()
+        // The old unscoped projection reaches the cap before seeing any PDF.
+        assertFalse(scanner.findBigFiles(inventory, minimumBytes = captured.minimumBytes)
+            .any { it.extension == "pdf" })
+
+        val projected = captured.project(scanner, inventory)
+        assertEquals(listOf("report.pdf"), projected.map { it.name })
+        val hydrated = active.withHistoricalBigFilesIfMatching(captured, projected)
+        assertTrue(hydrated.bigFilesScanned)
+        assertEquals("pdf", hydrated.bigFilesScanExtension)
+        assertEquals(projected, hydrated.visibleBigFiles)
+        assertFalse(hydrated.withFileExtensionFilter(null).bigFilesScanned)
+    }
+
+    @Test fun historicalLargeFilesRejectChangedScopeOrFreshResult() {
+        val active = CleanerUiState(hasBroadAccess = true, fileExtensionFilter = "pdf")
+        val captured = active.historicalLargeFileScope()
+        val file = BigFileItem(File("/fixture/report.pdf"), "report.pdf", "/fixture/report.pdf",
+            "report.pdf", 200L * 1024L * 1024L, 0L, "pdf", false)
+        val result = listOf(file)
+        val changedExtension = active.withFileExtensionFilter("jpg")
+        val changedSize = active.withBigFileSizeFilter(BigFileSizeFilter.SIZE_500MB)
+        val scanning = active.copy(scanning = true)
+        val revoked = active.copy(hasBroadAccess = false)
+        val fresh = active.copy(bigFilesScanned = true, bigFilesScanExtension = "pdf")
+        for (ineligible in listOf(changedExtension, changedSize, scanning, revoked, fresh)) {
+            assertSame(ineligible, ineligible.withHistoricalBigFilesIfMatching(captured, result))
+        }
+        assertEquals(result, changedExtension.withFileExtensionFilter("pdf")
+            .withHistoricalBigFilesIfMatching(captured, result).bigFiles)
+        assertEquals(emptyList<BigFileItem>(), active.withHistoricalBigFilesIfMatching(captured, emptyList()).bigFiles)
+        assertTrue(active.withHistoricalBigFilesIfMatching(captured, emptyList()).bigFilesScanned)
+    }
+
+    @Test fun changingSizeImmediatelyClearsOnlyOldLargeFileScope() {
+        val file = BigFileItem(File("/fixture/report.pdf"), "report.pdf", "/fixture/report.pdf",
+            "report.pdf", 200L * 1024L * 1024L, 0L, "pdf", false)
+        val active = CleanerUiState(hasBroadAccess = true, fileExtensionFilter = "pdf",
+            bigFilesScanExtension = "pdf", bigFilesScanned = true, bigFiles = listOf(file),
+            foldersScanned = true, folders = listOf(folder), duplicatesScanned = true)
+        val same = active.withBigFileSizeFilter(BigFileSizeFilter.SIZE_100MB)
+        assertEquals(listOf(file), same.bigFiles)
+        assertTrue(same.bigFilesScanned)
+        val changed = active.withBigFileSizeFilter(BigFileSizeFilter.SIZE_500MB)
+        assertTrue(changed.bigFiles.isEmpty())
+        assertFalse(changed.bigFilesScanned)
+        assertEquals("pdf", changed.fileExtensionFilter)
+        assertEquals(listOf(folder), changed.folders)
+        assertTrue(changed.foldersScanned && changed.duplicatesScanned)
     }
 
     @Test fun delayedProgressAndPhaseFromReplacedScanLeaveCurrentStateUntouched() {
