@@ -649,6 +649,7 @@
     <string name="bg_scan_start_blocked">Android a empêché l\'analyse en arrière-plan. Réessayez avec l\'application ouverte.</string>
     <string name="bg_scan_failed">Analyse %1$s inachevée.</string>
     <string name="bg_scan_timeout">Android a suspendu les analyses en raison d\'une limite d\'exécution.</string>
+    <string name="bg_scan_cancel_unconfirmed">Impossible de confirmer l’annulation des analyses. Réessayez avant de lancer une autre analyse.</string>
     <string name="legal_info_title">Confidentialité et assistance</string>
     <string name="legal_info_description">Consultez le résumé local des données. Confidentialité EXIF est un outil photo distinct.</string>
     <string name="legal_info_open">Utilisation des données</string>
