@@ -11,6 +11,7 @@ import com.riccardopinato.omnicleaner.cleaner.BigFileItem
 import com.riccardopinato.omnicleaner.cleaner.BigFileSizeFilter
 import com.riccardopinato.omnicleaner.cleaner.DuplicateGroup
 import com.riccardopinato.omnicleaner.cleaner.DeepStorageAccessStatus
+import com.riccardopinato.omnicleaner.cleaner.FileInventory
 import com.riccardopinato.omnicleaner.cleaner.FileScanner
 import com.riccardopinato.omnicleaner.cleaner.FolderItem
 import com.riccardopinato.omnicleaner.cleaner.PhysicalPerformanceBenchmark
@@ -171,6 +172,33 @@ internal fun CleanerUiState.updateIfCurrentFolderScan(
         }
     else this
 
+/** Captured large-file projection: apply its filter before the scanner's result cap. */
+internal data class HistoricalLargeFileScope(
+    val minimumBytes: Long,
+    val extension: String?,
+) {
+    fun matches(state: CleanerUiState): Boolean =
+        state.bigFileSizeFilter.minimumBytes == minimumBytes && state.fileExtensionFilter == extension
+
+    fun project(scanner: FileScanner, inventory: FileInventory): List<BigFileItem> =
+        scanner.findBigFiles(inventory = inventory, minimumBytes = minimumBytes, extensionFilter = extension)
+}
+
+internal fun CleanerUiState.historicalLargeFileScope(): HistoricalLargeFileScope =
+    HistoricalLargeFileScope(bigFileSizeFilter.minimumBytes, fileExtensionFilter)
+
+internal fun CleanerUiState.withHistoricalBigFilesIfMatching(
+    scope: HistoricalLargeFileScope,
+    scannedFiles: List<BigFileItem>,
+): CleanerUiState =
+    if (hasBroadAccess && !scanning && !bigFilesScanned && scope.matches(this))
+        copy(bigFiles = scannedFiles, bigFilesScanned = true, bigFilesScanExtension = scope.extension)
+    else this
+
+internal fun CleanerUiState.withBigFileSizeFilter(filter: BigFileSizeFilter): CleanerUiState =
+    if (filter.minimumBytes == bigFileSizeFilter.minimumBytes) copy(bigFileSizeFilter = filter)
+    else copy(bigFileSizeFilter = filter, bigFiles = emptyList(), bigFilesScanned = false)
+
 /** Historical hydration may fill an absent result, but never a changed scope. */
 internal fun CleanerUiState.withHistoricalFoldersIfMatching(
     operationThresholdBytes: Long,
@@ -306,6 +334,7 @@ internal class CleanerController(
         val generation = StorageInventoryRepository.currentInvalidationGeneration()
         val scanEpoch = scanGeneration
         val folderThreshold = state.folderThresholdBytes
+        val largeFileScope = state.historicalLargeFileScope()
         cachedHydrationJob = scope.launch {
             try {
                 val snapshot = StorageInventoryRepository.reusableSnapshotOrNull(root) ?: return@launch
@@ -314,10 +343,7 @@ internal class CleanerController(
                     overviewScanner.fromInventory(root, inventory)
                 }
                 val large = withContext(Dispatchers.Default) {
-                    fileScanner.findBigFiles(
-                        inventory = inventory,
-                        minimumBytes = state.bigFileSizeFilter.minimumBytes,
-                    )
+                    largeFileScope.project(fileScanner, inventory)
                 }
                 val folders = fileScanner.scanFoldersFromInventory(
                     root = root, inventory = inventory,
@@ -330,13 +356,12 @@ internal class CleanerController(
                 ) {
                     state = state.copy(
                         overview = state.overview ?: overview,
-                        bigFiles = if (state.bigFilesScanned) state.bigFiles else large,
-                        bigFilesScanned = true,
                         historicalIndexPreview = true,
-                    ).withHistoricalFoldersIfMatching(folderThreshold, folders)
-                    // A threshold changed during hydration; let the next open
-                    // derive its matching result from the same reusable index.
-                    if (state.folderThresholdBytes == folderThreshold) {
+                    ).withHistoricalBigFilesIfMatching(largeFileScope, large)
+                        .withHistoricalFoldersIfMatching(folderThreshold, folders)
+                    // A scope changed during hydration; the next open can
+                    // derive matching results from the same reusable index.
+                    if (state.folderThresholdBytes == folderThreshold && largeFileScope.matches(state)) {
                         lastHydratedIndexAt = saved.completedAtMillis
                     }
                 }
@@ -441,8 +466,10 @@ internal class CleanerController(
             minimumBytes = minimumBytes,
             extensionFilter = selectedExtension,
         )
-        if (hasLiveDeepAccess()) state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
-            it.copy(bigFiles = files, bigFilesScanned = true, bigFilesScanExtension = selectedExtension)
+        if (hasLiveDeepAccess() && state.bigFileSizeFilter.minimumBytes == minimumBytes) {
+            state = state.updateIfCurrentExtensionScan(scanGeneration, operationGeneration, selectedExtension) {
+                it.copy(bigFiles = files, bigFilesScanned = true, bigFilesScanExtension = selectedExtension)
+            }
         }
     }
 
@@ -459,11 +486,15 @@ internal class CleanerController(
     }
 
     fun updateFileExtensionFilter(extension: String?) {
+        val previousExtension = state.fileExtensionFilter
         state = state.withFileExtensionFilter(extension)
+        if (state.fileExtensionFilter != previousExtension) lastHydratedIndexAt = -1L
     }
 
     fun updateBigFileSizeFilter(filter: BigFileSizeFilter) {
-        state = state.copy(bigFileSizeFilter = filter)
+        val previousBytes = state.bigFileSizeFilter.minimumBytes
+        state = state.withBigFileSizeFilter(filter)
+        if (state.bigFileSizeFilter.minimumBytes != previousBytes) lastHydratedIndexAt = -1L
         if (state.hasBroadAccess) scanBigFiles(filter.minimumBytes)
     }
 
@@ -475,7 +506,9 @@ internal class CleanerController(
     fun resumeDuplicates() {
         if (state.scanning || !state.hasBroadAccess) return
         val pending = duplicateRecovery.pendingFor(StorageAccess.primaryRoot()) ?: return
+        val previousExtension = state.fileExtensionFilter
         state = state.withResumedDuplicateScanScope(pending)
+        if (state.fileExtensionFilter != previousExtension) lastHydratedIndexAt = -1L
         scanDuplicates()
     }
 
