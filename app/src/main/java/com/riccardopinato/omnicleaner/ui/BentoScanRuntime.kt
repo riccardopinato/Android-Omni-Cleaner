@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
@@ -34,6 +35,18 @@ private val scanIds = setOf("storage", "duplicates", "large", "folders")
 internal fun recoveredBentoScans(active: String?, waiting: List<String>): List<String> =
     (listOfNotNull(active) + waiting).filter { it in scanIds }.distinct()
 
+/** Cancellation may arrive before the process has restored any completion history.
+ * Clear only FIFO keys and require a durable acknowledgement before claiming success.
+ */
+internal fun clearPersistedBentoQueue(preferences: SharedPreferences): Boolean = try {
+    val editor = preferences.edit()
+    editor.remove("active")
+    editor.remove("pending")
+    editor.commit()
+} catch (_: RuntimeException) {
+    false
+}
+
 /**
  * Shared application-scoped scanner. The Activity and foreground service observe
  * the SAME CleanerController, avoiding competing scans or fabricated home counts.
@@ -53,13 +66,15 @@ internal object BentoScanRuntime {
         private set
     var lastFailure by mutableStateOf<String?>(null)
         private set
+    var cancellationUnconfirmed by mutableStateOf(false)
+        private set
 
     // Never persisted: a recovered FIFO does not imply a running foreground service.
     var serviceRequested by mutableStateOf(false)
         private set
 
     fun dismissFailure() {
-        lastFailure = null
+        if (!cancellationUnconfirmed) lastFailure = null
     }
 
     @Synchronized
@@ -93,8 +108,10 @@ internal object BentoScanRuntime {
             .apply()
     }
 
+    internal fun canStartQueuedWork(): Boolean = !cancellationUnconfirmed
+
     fun enqueue(context: Context, id: String): Boolean {
-        if (id !in scanIds) return false
+        if (id !in scanIds || !canStartQueuedWork()) return false
         val controller = controller(context)
         controller.refreshAccessAndStorage()
         if (!controller.state.hasBroadAccess) {
@@ -140,12 +157,24 @@ internal object BentoScanRuntime {
         serviceRequested = false
     }
 
-    fun cancel(context: Context) {
+    fun cancel(context: Context): Boolean = cancelQueue(
+        context,
+        context.applicationContext.getSharedPreferences("omni_color_bento_v2_scans", Context.MODE_PRIVATE),
+    ) { context.applicationContext.stopService(Intent(context, BentoScanService::class.java)) }
+
+    internal fun cancelQueue(
+        context: Context,
+        preferences: SharedPreferences,
+        stopService: () -> Unit,
+    ): Boolean {
         stopWorker()
         pending = emptyList()
-        lastFailure = null
-        persist(context)
-        context.applicationContext.stopService(Intent(context, BentoScanService::class.java))
+        val confirmed = clearPersistedBentoQueue(preferences)
+        cancellationUnconfirmed = !confirmed
+        lastFailure = if (confirmed) null else AppLanguage.wrap(context)
+            .getString(R.string.bg_scan_cancel_unconfirmed)
+        stopService()
+        return confirmed
     }
 
     private fun isComplete(id: String, state: CleanerUiState) = when (id) {
@@ -157,6 +186,10 @@ internal object BentoScanRuntime {
     }
 
     fun start(service: BentoScanService) {
+        if (!canStartQueuedWork()) {
+            service.finish()
+            return
+        }
         val scanner = controller(service)
         if (processing?.isActive == true) return
         serviceRequested = true
@@ -241,13 +274,22 @@ internal object BentoScanRuntime {
         }
     }
 
-    fun interruptedForTimeout(service: Service) {
-        pending = recoveredBentoScans(activeId, pending)
-        stopWorker()
-        lastFailure = AppLanguage.wrap(service).getString(R.string.bg_scan_timeout)
-        persist(service)
-        service.stopSelf()
+    internal fun runCurrentTimeout(onCurrent: () -> Unit, stopService: () -> Unit) {
+        // A delayed timeout after cancellation or on a cold service must
+        // never requeue work, overwrite completion history, or clear a failure.
+        if (serviceRequested && !cancellationUnconfirmed) onCurrent()
+        stopService()
     }
+
+    fun interruptedForTimeout(service: Service) = runCurrentTimeout(
+        onCurrent = {
+            pending = recoveredBentoScans(activeId, pending)
+            stopWorker()
+            lastFailure = AppLanguage.wrap(service).getString(R.string.bg_scan_timeout)
+            persist(service)
+        },
+        stopService = { service.stopSelf() },
+    )
 }
 
 /**

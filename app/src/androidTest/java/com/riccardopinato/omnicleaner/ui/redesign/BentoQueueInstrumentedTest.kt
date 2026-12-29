@@ -2,6 +2,7 @@ package com.riccardopinato.omnicleaner.ui.redesign
 
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.remember
@@ -21,6 +22,7 @@ import com.riccardopinato.omnicleaner.ui.BentoScanRuntime
 import com.riccardopinato.omnicleaner.ui.BentoScanService
 import com.riccardopinato.omnicleaner.ui.CleanerUiState
 import com.riccardopinato.omnicleaner.ui.recoveredBentoScans
+import com.riccardopinato.omnicleaner.ui.clearPersistedBentoQueue
 import com.riccardopinato.omnicleaner.ui.theme.OmniCleanerTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +35,71 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class BentoQueueInstrumentedTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun coldCancellationClearsOnlyFifoAndRequiresDurableAcknowledgement() {
+        val context = compose.activity.applicationContext
+        val prefs = context.getSharedPreferences("fixture_bento_cold_cancel", Context.MODE_PRIVATE)
+        try {
+            assertTrue(prefs.edit().clear()
+                .putString("active", "duplicates")
+                .putString("pending", "large,folders")
+                .putString("completed", "storage:1234;large:5678")
+                .putString("unrelated", "keep").commit())
+            // Model a failed disk acknowledgement despite the in-memory
+            // removals already being visible, as SharedPreferences may do.
+            val cached = mutableMapOf("active" to "duplicates", "pending" to "large,folders")
+            var ack = false
+            val uncertain = object : SharedPreferences by prefs {
+                override fun edit(): SharedPreferences.Editor {
+                    val delegate = prefs.edit()
+                    return object : SharedPreferences.Editor by delegate {
+                        override fun remove(key: String?): SharedPreferences.Editor {
+                            if (key != null) cached.remove(key)
+                            delegate.remove(key)
+                            return this
+                        }
+                        override fun commit(): Boolean = ack && delegate.commit()
+                    }
+                }
+            }
+            compose.runOnIdle {
+                var stopped = 0
+                var timeoutWork = 0
+                assertFalse(BentoScanRuntime.cancelQueue(context, uncertain) { stopped++ })
+                assertTrue(cached.isEmpty())
+                assertTrue(BentoScanRuntime.cancellationUnconfirmed)
+                assertFalse(BentoScanRuntime.canStartQueuedWork())
+                // Actual enqueue refuses before initializing a controller or starting a service.
+                assertFalse(BentoScanRuntime.enqueue(context, "duplicates"))
+                val failure = BentoScanRuntime.lastFailure
+                assertTrue(failure != null)
+                BentoScanRuntime.runCurrentTimeout({ timeoutWork++ }, { stopped++ })
+                assertEquals(0, timeoutWork)
+                assertEquals(failure, BentoScanRuntime.lastFailure)
+                assertEquals("duplicates", prefs.getString("active", null))
+                assertEquals("large,folders", prefs.getString("pending", null))
+
+                ack = true
+                assertTrue(BentoScanRuntime.cancelQueue(context, uncertain) { stopped++ })
+                assertFalse(BentoScanRuntime.cancellationUnconfirmed)
+                assertTrue(BentoScanRuntime.canStartQueuedWork())
+                assertEquals(null, BentoScanRuntime.lastFailure)
+                // A stale timeout is ignored even after successful cancellation.
+                BentoScanRuntime.runCurrentTimeout({ timeoutWork++ }, { stopped++ })
+                assertEquals(0, timeoutWork)
+                assertEquals(4, stopped)
+            }
+            assertTrue(recoveredBentoScans(
+                prefs.getString("active", null),
+                prefs.getString("pending", "").orEmpty().split(","),
+            ).isEmpty())
+            assertEquals("storage:1234;large:5678", prefs.getString("completed", null))
+            assertEquals("keep", prefs.getString("unrelated", null))
+        } finally {
+            compose.runOnIdle { BentoScanRuntime.cancelQueue(context, prefs) {} }
+            prefs.edit().clear().commit()
+        }
+    }
 
     @Test fun restoredQueueNeedsExplicitResumeAndEachTileDispatchesItsOwnAction() {
         assertTrue(

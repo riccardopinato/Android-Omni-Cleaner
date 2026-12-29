@@ -118,7 +118,8 @@ internal fun OmniBentoV2Home(
     val activeScan = BentoScanRuntime.activeId
     val waitingScans = BentoScanRuntime.pending
     val failure = BentoScanRuntime.lastFailure
-    val paused = activeScan == null && waitingScans.isNotEmpty() && !BentoScanRuntime.serviceRequested
+    val cancellationUnconfirmed = BentoScanRuntime.cancellationUnconfirmed
+    val paused = !cancellationUnconfirmed && activeScan == null && waitingScans.isNotEmpty() && !BentoScanRuntime.serviceRequested
     LaunchedEffect(failure) {
         if (failure != null) showQueue = true
     }
@@ -224,7 +225,7 @@ internal fun OmniBentoV2Home(
                         BentoV2Action(stringResource(R.string.bento_v2_reset), palette.blush, palette.legibleInk) { showRestore = true }
                     }
                 }
-                if (!editing && (activeScan != null || waitingScans.isNotEmpty())) {
+                if (!editing && (activeScan != null || waitingScans.isNotEmpty() || cancellationUnconfirmed)) {
                     Row(
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
                             .background(palette.blue).testTag("omni_bento_queue")
@@ -233,6 +234,7 @@ internal fun OmniBentoV2Home(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val status = when {
+                            cancellationUnconfirmed -> R.string.bg_scan_cancel_unconfirmed
                             activeScan != null -> R.string.bento_v2_scanning
                             paused -> R.string.bento_v2_paused
                             else -> R.string.bento_v2_waiting_state
@@ -584,9 +586,9 @@ internal fun OmniBentoV2Home(
                 }
             },
             dismissButton = {
-                if (activeScan != null || waitingScans.isNotEmpty()) {
+                if (activeScan != null || waitingScans.isNotEmpty() || cancellationUnconfirmed) {
                     OmniTextButton(
-                        onClick = { BentoScanRuntime.cancel(context); closeQueue() },
+                        onClick = { if (BentoScanRuntime.cancel(context)) closeQueue() },
                         modifier = Modifier.testTag("omni_bento_cancel_queue"),
                     ) { Text(stringResource(R.string.bento_v2_cancel_scans), color = queueActionInk) }
                 }

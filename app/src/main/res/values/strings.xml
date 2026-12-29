@@ -652,6 +652,7 @@
     <string name="bg_scan_start_blocked">Android blocked the background scan. Try again with the app open.</string>
     <string name="bg_scan_failed">Analysis %1$s did not finish.</string>
     <string name="bg_scan_timeout">Android paused scans due to an execution limit.</string>
+    <string name="bg_scan_cancel_unconfirmed">Scan cancellation could not be saved. Retry cancelling before starting another scan.</string>
     <string name="legal_info_title">Data privacy &amp; support</string>
     <string name="legal_info_description">View a local data overview. EXIF Privacy is a separate photo tool.</string>
     <string name="legal_info_open">How Omni Cleaner handles data</string>
