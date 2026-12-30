@@ -44,7 +44,7 @@ Use Google demo ad units, verified test-device mode, or disable ads before any Q
 
 ## 4. Owner/Play Console submission packet — unresolved
 
-- [ ] Permanent upload signing certificate + exact RC2 `1.0.0-rc2` versionCode 15 AAB SHA-256, not RC1 historical fingerprint.
+- [ ] Permanent upload signing certificate + exact eventual RC2 `1.0.0-rc2` versionCode 16 AAB SHA-256 (source reservation only, see Step 10); neither historical RC1 nor the signed ads-off QA code 15 establishes this release.
 - [ ] Public HTTPS Privacy Policy naming legal developer, support email, and reachable in-app link; fields absent from Release Kit.
 - [ ] Data Safety answers reflecting final Google Mobile Ads, UMP and Billing data collection and retention.
 - [ ] All files permission declaration and accompanying video/proof if used.

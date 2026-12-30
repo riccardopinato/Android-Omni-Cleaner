@@ -11,7 +11,7 @@ descrivono automaticamente il `main` attuale.
 - SQLite R1, controllo visivo della Galleria e test sintetici di sicurezza sono già incorporati in `main`; nessuna reimportazione delle vecchie PR #39/#49/#41/#76.
 - #85: miglioramenti visuali secondari su ramo separato, CI/emulatori PASS sul suo head, **approvazione visiva del proprietario non ancora verificata**, quindi nessun merge automatico.
 - #87: ottimizzazione fail-closed della CI per sole PR documentali, da valutare su exact-head e non assumere attiva finché non è integrata.
-- Release sorgente: `1.0.0-rc2` / versionCode `15`; la firma storica RC1 non certifica un APK/AAB dell'attuale `main`.
+- Release sorgente: `1.0.0-rc2` / versionCode `16` (sola riserva sorgente); RC1/14 e la QA firmata storica ads-off RC2/15 non certificano un APK/AAB dell'attuale `main`. Le evidenze storiche e i gate restano in [Step 10](STEP10_STORE_RELEASE_CERTIFICATION.md).
 - **M6 è ancora da effettuare**: build firmata dello stesso commit congelato, digest e fingerprint, test reali OEM di Safe Trash/MediaStore/SAF, installazione/aggiornamento senza perdita dati, Play Billing/AdMob/UMP/Store. Nessun APK firmato o Store-ready inferito dalla CI.
 
 ### Sequenza di lavoro e parallelismo autorizzato
