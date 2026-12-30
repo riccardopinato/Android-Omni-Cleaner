@@ -36,8 +36,8 @@ The recovered cleaner, safety model, monetization architecture, redesigned shell
 ## Current release-candidate version
 
 - applicationId: `com.riccardopinato.omnicleaner`
-- version in current Gradle source: `1.0.0-rc2` / code 15
-- RC1 code 14 stays [historically frozen](RELEASE_FREEZE.md); no current RC2 signing or distribution approval
+- version in current Gradle source: `1.0.0-rc2` / code 16 (source reservation only)
+- RC1 code 14 stays [historically frozen](RELEASE_FREEZE.md); the historical signed ads-off QA code 15 does not certify the current source, grant Play distribution approval or replace M6 evidence. See [Step 10](STEP10_STORE_RELEASE_CERTIFICATION.md).
 - minSdk 24
 - targetSdk 36
 - compileSdk 37
