@@ -191,6 +191,23 @@ class SafeOperationsJournal(private val directory: File) {
 }
 
 /**
+ * The public Android Os.remove(String) API forwards the raw pathname to the
+ * native remove call. A trailing slash forces directory resolution at the
+ * kernel, including if another writer replaces the checked leaf just before
+ * the operation. Do not construct another File (normalizes away the slash)
+ * or fall back to File.delete(), which can unlink a substituted regular file.
+ * This is a leaf-type guard, not an atomic ancestor or inode identity fence.
+ */
+internal fun removeOnlyDirectory(directory: File): Boolean = try {
+    android.system.Os.remove(directory.absolutePath + "/")
+    true
+} catch (_: android.system.ErrnoException) {
+    false
+} catch (_: SecurityException) {
+    false
+}
+
+/**
  * Single coordinator for approved local moves. A scan is never an approval:
  * UI must reach an explicit confirmation before calling this method.
  *
@@ -218,8 +235,9 @@ class DeletionCoordinator(
     }
 
     /**
-     * Directory removal can only issue rmdir on a freshly rechecked, EMPTY
-     * folder. An arriving file makes rmdir fail; no recursive unlink exists.
+     * Only request directory-constrained removal of a freshly rechecked EMPTY
+     * folder. A new child or a replaced regular-file/symlink leaf must not be
+     * removed; no recursive unlink exists.
      */
     fun removeEmptyFoldersApproved(
         folders: List<File>,
@@ -245,7 +263,7 @@ class DeletionCoordinator(
         var rejected = 0
         frozen.forEach { directory ->
             if (PathSafety.isSafeFolderToDelete(directory, allowedRoot) &&
-                directory.listFiles()?.isEmpty() == true && directory.delete()
+                directory.listFiles()?.isEmpty() == true && removeOnlyDirectory(directory)
             ) removed++ else rejected++
         }
         journal.advance(record,
