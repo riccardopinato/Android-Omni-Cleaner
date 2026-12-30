@@ -649,6 +649,7 @@
     <string name="bg_scan_start_blocked">O Android bloqueou a análise em segundo plano. Tente novamente com a app aberta.</string>
     <string name="bg_scan_failed">Análise %1$s não concluída.</string>
     <string name="bg_scan_timeout">O Android suspendeu as análises devido a um limite de execução.</string>
+    <string name="bg_scan_cancel_unconfirmed">Não foi possível guardar o cancelamento. Tente cancelar novamente antes de iniciar outra análise.</string>
     <string name="legal_info_title">Privacidade e suporte</string>
     <string name="legal_info_description">Consulte o resumo local de dados. Privacidade EXIF é uma ferramenta de fotos separada.</string>
     <string name="legal_info_open">Como o Omni Cleaner usa os dados</string>

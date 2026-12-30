@@ -2,6 +2,8 @@ package com.riccardopinato.omnicleaner.ui
 
 import android.content.Context
 import java.io.File
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The marker records an unfinished request, NOT a trustworthy inventory or
@@ -21,6 +23,11 @@ internal class DuplicateScanRecoveryStore(
     name: String = PREFS_NAME,
 ) {
     private val preferences = context.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE)
+    private val markerLock = Any()
+    private val latestRequest = AtomicReference<String?>(null)
+
+    /** Reserve on the controller thread before dispatching marker I/O. */
+    fun reserveRequest(): String = UUID.randomUUID().toString().also(latestRequest::set)
 
     fun pendingFor(root: File): PendingDuplicateScan? {
         if (!preferences.getBoolean(KEY_PENDING, false)) return null
@@ -35,23 +42,31 @@ internal class DuplicateScanRecoveryStore(
     }
 
     /** Persist before expensive work; execute on Dispatchers.IO. */
-    fun begin(root: File, extension: String?, mode: DuplicateScanMode) {
-        require(extension == null || extension.matches(Regex("[a-z0-9]{1,12}")))
-        check(
-            preferences.edit()
-                .putString(KEY_ROOT, root.absolutePath)
-                .putString(KEY_EXTENSION, extension)
-                .putString(KEY_MODE, mode.name)
-                .putBoolean(KEY_PENDING, true)
-                .commit()
-        ) { "Could not persist duplicate scan recovery marker" }
-    }
+    fun begin(root: File, extension: String?, mode: DuplicateScanMode, requestId: String): Boolean =
+        synchronized(markerLock) {
+            require(extension == null || extension.matches(Regex("[a-z0-9]{1,12}")))
+            // A cancelled older IO dispatch must not replace a newer request.
+            if (latestRequest.get() != requestId) return@synchronized false
+            check(
+                preferences.edit()
+                    .putString(KEY_ROOT, root.absolutePath)
+                    .putString(KEY_EXTENSION, extension)
+                    .putString(KEY_MODE, mode.name)
+                    .putString(KEY_REQUEST_ID, requestId)
+                    .putBoolean(KEY_PENDING, true)
+                    .commit()
+            ) { "Could not persist duplicate scan recovery marker" }
+            true
+        }
 
-    /** Clear only the request that actually finished; never another scan. */
-    fun complete(root: File, extension: String?, mode: DuplicateScanMode) {
-        val pending = pendingFor(root) ?: return
-        if (pending.extension != extension || pending.mode != mode) return
-        check(preferences.edit().clear().commit()) { "Could not clear duplicate scan recovery marker" }
+    /** Compare and clear the exact durable request in the same critical section. */
+    fun complete(root: File, extension: String?, mode: DuplicateScanMode, requestId: String) {
+        synchronized(markerLock) {
+            if (preferences.getString(KEY_REQUEST_ID, null) != requestId) return@synchronized
+            val pending = pendingFor(root) ?: return@synchronized
+            if (pending.extension != extension || pending.mode != mode) return@synchronized
+            check(preferences.edit().clear().commit()) { "Could not clear duplicate scan recovery marker" }
+        }
     }
 
     private companion object {
@@ -60,5 +75,6 @@ internal class DuplicateScanRecoveryStore(
         const val KEY_ROOT = "root"
         const val KEY_EXTENSION = "extension"
         const val KEY_MODE = "mode"
+        const val KEY_REQUEST_ID = "request_id"
     }
 }

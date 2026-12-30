@@ -96,10 +96,12 @@ class PersistentStorageIndexInstrumentedTest {
         val root = File(context.cacheDir, "scan2-recovery-scope")
         try {
             val first = com.riccardopinato.omnicleaner.ui.DuplicateScanRecoveryStore(context, prefsName)
-            first.begin(
+            val originalRequest = first.reserveRequest()
+            assertTrue(first.begin(
                 root, "pdf",
                 com.riccardopinato.omnicleaner.ui.DuplicateScanMode.REFRESH_INVENTORY,
-            )
+                originalRequest,
+            ))
             val restarted = com.riccardopinato.omnicleaner.ui.DuplicateScanRecoveryStore(context, prefsName)
             val marker = requireNotNull(restarted.pendingFor(root))
             assertEquals("pdf", marker.extension)
@@ -108,10 +110,19 @@ class PersistentStorageIndexInstrumentedTest {
                 marker.mode,
             )
             assertNull(restarted.pendingFor(File(context.cacheDir, "different-root")))
-            // A prior request cannot clear a newer or differently scoped marker.
-            restarted.complete(root, null, com.riccardopinato.omnicleaner.ui.DuplicateScanMode.REUSE_VERIFIED_INDEX)
+            // Resumption re-discovers the inventory under a new request.
+            val resumedRequest = restarted.reserveRequest()
+            assertTrue(restarted.begin(root, marker.extension, marker.mode, resumedRequest))
+            // A differently scoped completion cannot clear even its own token.
+            restarted.complete(
+                root, null, com.riccardopinato.omnicleaner.ui.DuplicateScanMode.REUSE_VERIFIED_INDEX,
+                resumedRequest,
+            )
             assertNotNull(restarted.pendingFor(root))
-            restarted.complete(root, "pdf", marker.mode)
+            // A prior token cannot clear an otherwise identical resumed marker.
+            restarted.complete(root, "pdf", marker.mode, originalRequest)
+            assertNotNull(restarted.pendingFor(root))
+            restarted.complete(root, "pdf", marker.mode, resumedRequest)
             assertNull(restarted.pendingFor(root))
         } finally {
             context.getSharedPreferences(prefsName, android.content.Context.MODE_PRIVATE)
