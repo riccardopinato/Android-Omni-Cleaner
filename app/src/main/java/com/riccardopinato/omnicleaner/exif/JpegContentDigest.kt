@@ -88,10 +88,73 @@ object JpegContentDigest {
                     }
 
                     if (marker == SOS) {
-                        streamImageData(input, digest, checkpoint)
+                        if (forbidAuxiliaryMetadata) {
+                            streamGpsVerifiedData(input, digest, checkpoint)
+                        } else {
+                            streamImageData(input, digest, checkpoint)
+                        }
                         return digest.digest()
                     }
                 }
+            }
+        }
+    }
+
+    /**
+     * EXIF editors normally stop parsing metadata at the first SOS and copy
+     * the remainder as image bytes. For a GPS-clean export that remainder
+     * must not hide another APP/COM segment, an appended image, or trailing
+     * data outside the verified JPEG. Recognize entropy escapes and ordinary
+     * sequential/progressive inter-scan tables without rewriting any bytes.
+     * Unsupported marker structures fail closed for GPS cleaning only.
+     */
+    private fun streamGpsVerifiedData(
+        input: InputStream,
+        digest: MessageDigest,
+        checkpoint: () -> Unit,
+    ) {
+        var entropy = true
+        var processed = 0L
+
+        fun next(): Int {
+            val value = readByte(input)
+            digest.update(value.toByte())
+            processed++
+            if (processed % (256L * 1024L) == 0L) checkpoint()
+            return value
+        }
+
+        while (true) {
+            val prefix = next()
+            if (entropy && prefix != MARKER_PREFIX) continue
+            check(prefix == MARKER_PREFIX) { "Struttura JPEG non supportata" }
+
+            var marker = next()
+            while (marker == MARKER_PREFIX) marker = next()
+
+            // Byte stuffing and restart markers are part of entropy data.
+            if (entropy && (marker == 0x00 || marker in 0xD0..0xD7)) continue
+
+            when (marker) {
+                EOI -> {
+                    check(input.read() == -1) {
+                        "JPEG contains unreviewed trailing data; GPS-clean export blocked"
+                    }
+                    return
+                }
+                in 0xE0..0xEF, COM -> error(
+                    "JPEG contains auxiliary metadata after first SOS; GPS-clean export blocked"
+                )
+                // DHT, DAC, DQT, DRI and another SOS may separate ordinary
+                // scans. Respect their lengths so marker-like bytes inside
+                // a table are never mistaken for a metadata segment.
+                0xC4, 0xCC, 0xDB, 0xDD, SOS -> {
+                    val length = (next() shl 8) or next()
+                    check(length >= 2) { "Struttura JPEG non supportata" }
+                    repeat(length - 2) { next() }
+                    entropy = marker == SOS
+                }
+                else -> error("JPEG scan structure not supported for GPS-clean export")
             }
         }
     }
