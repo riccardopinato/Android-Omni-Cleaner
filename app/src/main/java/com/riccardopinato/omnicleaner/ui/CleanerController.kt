@@ -529,9 +529,11 @@ internal class CleanerController(
             duplicateScanEpoch = state.duplicateScanEpoch + 1L,
         )
 
-        withContext(Dispatchers.IO) {
-            duplicateRecovery.begin(root, selectedExtension, mode)
+        val requestId = duplicateRecovery.reserveRequest()
+        val begun = withContext(Dispatchers.IO) {
+            duplicateRecovery.begin(root, selectedExtension, mode, requestId)
         }
+        if (!begun) return@runScan
         publishScanUpdate(operationGeneration) { it.copy(duplicateResumeAvailable = true) }
 
         val groups = fileScanner.findDuplicates(
@@ -584,7 +586,7 @@ internal class CleanerController(
 
         if (!hasLiveDeepAccess() || scanGeneration != operationGeneration) return@runScan
         withContext(Dispatchers.IO) {
-            duplicateRecovery.complete(root, selectedExtension, mode)
+            duplicateRecovery.complete(root, selectedExtension, mode, requestId)
         }
         // The persisted scan is complete for its captured filter, even if the
         // user selected a different filter before publication.
