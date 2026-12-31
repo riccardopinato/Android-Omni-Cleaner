@@ -2,6 +2,9 @@ package com.riccardopinato.omnicleaner.cleaner
 
 import android.os.Build
 import android.os.Environment
+import android.system.Os
+import android.system.OsConstants
+import android.util.Log
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.io.FileInputStream
@@ -81,6 +84,9 @@ class OmniSafetyGateInstrumentedTest {
         } finally {
             root.deleteRecursively() // only the random synthetic QA directory
         }
+        approvedEmptyDirectoryCanBeRemovedButNewChildIsPreserved()
+        Log.i("OmniSafetyGate", "DIRECTORY_ONLY_EMPTY_AND_NEW_CHILD_PASS")
+        Unit // Preserve JUnit's void expression-body return type.
     }
 
     @Test
@@ -112,6 +118,9 @@ class OmniSafetyGateInstrumentedTest {
         } finally {
             root.deleteRecursively()
         }
+        regularFileReplacementAfterFinalCheckIsNeverUnlinked()
+        Log.i("OmniSafetyGate", "DIRECTORY_ONLY_REGULAR_LEAF_SWAP_PASS")
+        Unit // Preserve JUnit's void expression-body return type.
     }
 
     @Test
@@ -133,6 +142,80 @@ class OmniSafetyGateInstrumentedTest {
             assertEquals("must remain", unknown.readText())
             assertEquals(1, manager.inspect().unrecognizedEntries)
         } finally {
+            root.deleteRecursively()
+        }
+        symlinkReplacementAfterFinalCheckPreservesLinkAndTarget()
+        Log.i("OmniSafetyGate", "DIRECTORY_ONLY_SYMLINK_LEAF_SWAP_PASS")
+    }
+
+    // Directory-only leaf race checks use separate app-private random fixtures.
+    private fun directoryOnlyFixture(): File =
+        File(
+            InstrumentationRegistry.getInstrumentation().targetContext.cacheDir,
+            "omni-directory-leaf-${UUID.randomUUID()}",
+        ).apply { check(mkdir()) }
+
+    private fun approvedEmptyDirectoryCanBeRemovedButNewChildIsPreserved() {
+        val root = directoryOnlyFixture()
+        try {
+            val empty = File(root, "empty").apply { check(mkdir()) }
+            assertTrue(removeOnlyDirectory(empty))
+            assertFalse(empty.exists())
+
+            val formerlyEmpty = File(root, "formerly-empty").apply { check(mkdir()) }
+            assertTrue(formerlyEmpty.listFiles()?.isEmpty() == true)
+            val added = File(formerlyEmpty, "survivor.txt").apply { writeText("synthetic child") }
+            assertFalse(removeOnlyDirectory(formerlyEmpty))
+            assertTrue(formerlyEmpty.isDirectory)
+            assertEquals("synthetic child", added.readText())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private fun regularFileReplacementAfterFinalCheckIsNeverUnlinked() {
+        val root = directoryOnlyFixture()
+        try {
+            val approved = File(root, "reviewed-empty").apply { check(mkdir()) }
+            assertTrue(approved.isDirectory)
+            assertTrue(approved.listFiles()?.isEmpty() == true)
+            val parked = File(root, "parked-original")
+            assertTrue(approved.renameTo(parked))
+            approved.writeText("synthetic replacement must survive")
+
+            // The old generic mutation primitive can delete regular files.
+            // Use an entirely separate disposable synthetic file as proof.
+            val legacyProbe = File(root, "legacy-disposable").apply { writeText("probe") }
+            assertTrue(legacyProbe.delete())
+            assertFalse(legacyProbe.exists())
+
+            assertFalse(removeOnlyDirectory(approved))
+            assertTrue(approved.isFile)
+            assertEquals("synthetic replacement must survive", approved.readText())
+            assertTrue(parked.isDirectory)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private fun symlinkReplacementAfterFinalCheckPreservesLinkAndTarget() {
+        val root = directoryOnlyFixture()
+        val approved = File(root, "reviewed-empty")
+        try {
+            check(approved.mkdir())
+            assertTrue(approved.listFiles()?.isEmpty() == true)
+            val parked = File(root, "parked-original")
+            assertTrue(approved.renameTo(parked))
+            val unrelated = File(root, "other-directory").apply { check(mkdir()) }
+            Os.symlink(unrelated.absolutePath, approved.absolutePath)
+
+            assertFalse(removeOnlyDirectory(approved))
+            assertTrue(OsConstants.S_ISLNK(Os.lstat(approved.absolutePath).st_mode))
+            assertTrue(unrelated.isDirectory)
+            assertTrue(parked.isDirectory)
+        } finally {
+            // Remove only this known synthetic link before cleaning its fixture.
+            runCatching { Os.remove(approved.absolutePath) }
             root.deleteRecursively()
         }
     }

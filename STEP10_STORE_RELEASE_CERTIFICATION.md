@@ -2,7 +2,9 @@
 
 Status: **HISTORICAL RC1 SIGNED EVIDENCE VERIFIED / CURRENT RC2 RELEASE NOT CERTIFIED**
 
-Current main release identity (source only): `1.0.0-rc2` / versionCode 15.
+Proposed current source reservation (source only): `1.0.0-rc2` / versionCode 16, based on `main@74bf8aa450779d790675f579da3f5fb6548423df`. This is not a signed, frozen or uploaded candidate.
+
+The historical M6 ads-off QA APK code 15 was signed and emitted on `f8e404940e2e9f7ac9bb271d9cc487d8df7ec8f1` in [run 46298588156](https://github.com/riccardopinato/Android-Omni-Cleaner/actions/runs/46298588156). The successful identity/signature check and upload logs record APK artifact 15325087114 (4,181,223 bytes) and identity report 15325780156; artifacts are no longer listed, and the historical QA APK is not current-source or commercial evidence. The companion production release run 46298588083 failed before build on production monetization configuration. Code 15 is the documented signed QA floor, not proof of Play distribution. Confirm the maximum previously distributed/reserved version and live Console state before any new signing or upload; any higher discovered code requires a new reservation. The existing permanent signing identity, privacy/provider gates and physical M6 checks remain mandatory. Do not trigger a signed-artifact workflow in the public repository for private Internal delivery; use a separately authorized qualified private path.
 The historical signed RC1 was `1.0.0-rc1` / versionCode 14, from source
 `a753baa8ad0b647be747050ac7e2f6d1fde85465`. That artifact is **not**
 a build of current `main`, and does not establish RC2 signing, upgrade,
