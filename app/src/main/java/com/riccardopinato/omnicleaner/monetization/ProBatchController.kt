@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.riccardopinato.omnicleaner.R
+import com.riccardopinato.omnicleaner.cleaner.EmptyFolderCleanupResult
 import com.riccardopinato.omnicleaner.cleaner.FileScanner
 import com.riccardopinato.omnicleaner.cleaner.FileCleanupPreparation
 import com.riccardopinato.omnicleaner.cleaner.FolderStatus
@@ -17,6 +18,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+
+/** Show both counts; formatting stays localized by the caller. */
+internal fun proEmptyFolderSummary(
+    result: EmptyFolderCleanupResult,
+    format: (removed: Int, rejected: Int) -> String,
+): String = format(result.removed, result.rejected)
 
 class ProBatchController(
     private val context: Context,
@@ -259,7 +266,9 @@ class ProBatchController(
         )
         if (moved.moved > 0) cleanupChangedAnything = true
         val lines = mutableListOf<String>()
-        lines += uiContext.getString(R.string.pro_resolve_empty_folders, folderResult.removed)
+        lines += proEmptyFolderSummary(folderResult) { removed, rejected ->
+            uiContext.getString(R.string.cleanup_empty_result, removed, rejected)
+        }
         lines += uiContext.getString(R.string.pro_resolve_thumbnails, thumbMoved)
         if (thumbBytes > 0L) {
             lines += uiContext.getString(R.string.pro_resolve_thumbnail_bytes, thumbBytes)
