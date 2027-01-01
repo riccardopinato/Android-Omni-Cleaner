@@ -4,6 +4,8 @@ import com.riccardopinato.omnicleaner.cleaner.StorageInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.text.DecimalFormatSymbols
+import java.util.Locale
 
 /** Truthful home metrics: no synthetic figures before a real scan. */
 class OmniColorBentoHomeTest {
@@ -27,6 +29,7 @@ class OmniColorBentoHomeTest {
     @Test fun byteFormatRejectsInventedNegativeValues() {
         assertEquals("—", bentoByteLabel(-1))
         assertEquals("0 B", bentoByteLabel(0))
-        assertEquals("1.0 KB", bentoByteLabel(1024))
+        val decimal = DecimalFormatSymbols.getInstance(Locale.getDefault()).decimalSeparator
+        assertEquals("1${decimal}0 KB", bentoByteLabel(1024))
     }
 }

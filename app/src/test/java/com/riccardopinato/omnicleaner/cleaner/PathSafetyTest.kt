@@ -22,6 +22,37 @@ class PathSafetyTest {
     }
 
     @Test
+    fun reparseDirectoryAttributesAreNotOrdinary() {
+        assertTrue(PathSafety.ordinaryType(false, false, false, true))
+        assertTrue(PathSafety.ordinaryType(false, false, true, false))
+        // Java Windows junctions may report directory + other, not symlink.
+        assertFalse(PathSafety.ordinaryType(false, true, false, true))
+        assertFalse(PathSafety.ordinaryType(false, true, true, false))
+        assertFalse(PathSafety.ordinaryType(true, false, false, true))
+        assertFalse(PathSafety.ordinaryType(false, false, false, false))
+        assertFalse(PathSafety.ordinaryType(false, false, true, true))
+    }
+
+    @Test
+    fun rejectsDanglingLeafAndSymlinkAncestor() {
+        val root = createTempDirectory("omni-link-types-").toFile()
+        try {
+            val ordinary = root.resolve("ordinary").apply { mkdirs() }
+            val child = ordinary.resolve("sample.bin").apply { writeText("synthetic") }
+            val alias = root.resolve("alias")
+            val dangling = root.resolve("dangling")
+            java.nio.file.Files.createSymbolicLink(alias.toPath(), ordinary.toPath())
+            java.nio.file.Files.createSymbolicLink(dangling.toPath(), root.resolve("missing.bin").toPath())
+            assertFalse(PathSafety.isSymlink(child))
+            assertTrue(PathSafety.isSymlink(alias.resolve("sample.bin")))
+            assertTrue(PathSafety.isSymlink(dangling))
+            assertFalse(PathSafety.isSymlink(root.resolve("absent-ordinary.bin")))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun protectsWellKnownTopLevelUserFolders() {
         val root = createTempDirectory("omni-user-root-").toFile()
         val dcim = File(root, "DCIM").apply { mkdirs() }
