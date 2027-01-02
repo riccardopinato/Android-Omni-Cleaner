@@ -1,5 +1,6 @@
 package com.riccardopinato.omnicleaner.cleaner
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -7,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.io.RandomAccessFile
+import java.nio.file.Files
 import java.util.Properties
 import java.util.UUID
 import kotlin.io.path.createTempDirectory
@@ -222,6 +224,120 @@ class SafeTrashManagerTest {
             assertTrue(source.isFile)
             assertEquals("restore-me", source.readText())
             assertTrue(manager.listEntries().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun restoreRejectsRedirectedRecordedParentAndRetainsTrash() {
+        for (targetExists in listOf(true, false)) {
+            val root = createTempDirectory("omni-restore-parent-link-").toFile()
+            val originalParent = File(root, "original").apply { mkdirs() }
+            val source = File(originalParent, "notes.txt").apply { writeText("valuable") }
+            val redirectedParent = File(root, "redirected")
+            if (targetExists) assertTrue(redirectedParent.mkdir())
+            val trash = File(root, "trash")
+            try {
+                val manager = SafeTrashManager.forTests(trash, root)
+                val payload = requireNotNull(manager.moveToTrash(source))
+                val entry = manager.listEntries().single()
+                val metadata = File(payload.parentFile, "original.properties")
+                val originalMetadata = metadata.readBytes()
+                val journal = File(root, "OperationJournal")
+                val originalJournal = journal.listFiles()!!.associate { it.name to it.readText() }
+
+                assertTrue(originalParent.delete())
+                Files.createSymbolicLink(originalParent.toPath(), redirectedParent.toPath())
+                assertEquals(SafeTrashRestoreStatus.UNSAFE_DESTINATION, manager.restore(entry.id).status)
+                assertTrue(Files.isSymbolicLink(originalParent.toPath()))
+                assertFalse(File(redirectedParent, source.name).exists())
+                assertEquals(targetExists, redirectedParent.exists())
+                assertEquals("valuable", payload.readText())
+                assertArrayEquals(originalMetadata, metadata.readBytes())
+                assertEquals(entry, manager.listEntries().single())
+                assertEquals(originalJournal, journal.listFiles()!!.associate { it.name to it.readText() })
+
+                // A denied path is recoverable: removing only our fixture
+                // link and recreating the actual parent allows normal restore.
+                Files.delete(originalParent.toPath())
+                assertTrue(originalParent.mkdir())
+                assertEquals(SafeTrashRestoreStatus.RESTORED, manager.restore(entry.id).status)
+                assertEquals("valuable", source.readText())
+                assertTrue(manager.listEntries().isEmpty())
+            } finally {
+                if (Files.isSymbolicLink(originalParent.toPath())) {
+                    Files.delete(originalParent.toPath())
+                }
+                root.deleteRecursively()
+            }
+        }
+    }
+
+    @Test
+    fun restoreRejectsDanglingRecordedLeafAndRetainsTrash() {
+        val root = createTempDirectory("omni-restore-leaf-link-").toFile()
+        val source = File(root, "notes.txt").apply { writeText("valuable") }
+        val redirected = File(root, "redirected.txt")
+        try {
+            val manager = SafeTrashManager.forTests(File(root, "trash"), root)
+            val payload = requireNotNull(manager.moveToTrash(source))
+            val entry = manager.listEntries().single()
+            val metadata = File(payload.parentFile, "original.properties")
+            val originalMetadata = metadata.readBytes()
+            val journal = File(root, "OperationJournal")
+            val originalJournal = journal.listFiles()!!.associate { it.name to it.readText() }
+            Files.createSymbolicLink(source.toPath(), redirected.toPath())
+
+            assertEquals(SafeTrashRestoreStatus.UNSAFE_DESTINATION, manager.restore(entry.id).status)
+            assertTrue(Files.isSymbolicLink(source.toPath()))
+            assertFalse(redirected.exists())
+            assertEquals("valuable", payload.readText())
+            assertArrayEquals(originalMetadata, metadata.readBytes())
+            assertEquals(entry, manager.listEntries().single())
+            assertEquals(originalJournal, journal.listFiles()!!.associate { it.name to it.readText() })
+        } finally {
+            if (Files.isSymbolicLink(source.toPath())) Files.delete(source.toPath())
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun restoreRejectsRelativeNonCanonicalOrNameMismatchedMetadata() {
+        val root = createTempDirectory("omni-restore-path-identity-").toFile()
+        val source = File(root, "notes.txt").apply { writeText("valuable") }
+        try {
+            val manager = SafeTrashManager.forTests(File(root, "trash"), root)
+            val payload = requireNotNull(manager.moveToTrash(source))
+            val entry = manager.listEntries().single()
+            val metadata = File(payload.parentFile, "original.properties")
+            val originalMetadata = metadata.readBytes()
+            val journal = File(root, "OperationJournal")
+            val originalJournal = journal.listFiles()!!.associate { it.name to it.readText() }
+            val folder = File(root, "ordinary").apply { mkdirs() }
+            for (recordedPath in listOf(
+                "notes.txt",
+                File(folder, ".." + File.separator + "notes.txt").path,
+                File(root, "different.txt").path,
+                root.path + File.separator + File.separator + source.name,
+                source.path + File.separator,
+            )) {
+                val props = Properties().apply {
+                    originalMetadata.inputStream().use { load(it) }
+                    setProperty("originalPath", recordedPath)
+                }
+                metadata.outputStream().use { props.store(it, null) }
+                val rejectedMetadata = metadata.readBytes()
+                assertEquals(SafeTrashRestoreStatus.UNSAFE_DESTINATION, manager.restore(entry.id).status)
+                assertEquals("valuable", payload.readText())
+                assertArrayEquals(rejectedMetadata, metadata.readBytes())
+                assertFalse(source.exists())
+                assertFalse(File(root, "different.txt").exists())
+                assertEquals(originalJournal, journal.listFiles()!!.associate { it.name to it.readText() })
+            }
+            metadata.writeBytes(originalMetadata)
+            assertEquals(SafeTrashRestoreStatus.RESTORED, manager.restore(entry.id).status)
+            assertEquals("valuable", source.readText())
         } finally {
             root.deleteRecursively()
         }

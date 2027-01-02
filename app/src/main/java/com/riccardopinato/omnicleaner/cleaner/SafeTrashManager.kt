@@ -321,8 +321,19 @@ class SafeTrashManager private constructor(
             return SafeTrashRestoreResult(SafeTrashRestoreStatus.PAYLOAD_INVALID)
         }
 
-        val destination = runCatching { File(entry.originalPath).canonicalFile }.getOrNull()
-            ?: return SafeTrashRestoreResult(SafeTrashRestoreStatus.DESTINATION_UNAVAILABLE)
+        // The metadata records the original canonical path at move time.
+        // Do not resolve today's path before checking the recorded identity:
+        // a replaced parent or dangling leaf link can otherwise redirect a
+        // restore to a different location inside the permitted storage root.
+        val destination = File(entry.originalPath)
+        if (!destination.isAbsolute ||
+            destination.path != entry.originalPath ||
+            destination.name != entry.originalName ||
+            PathSafety.isSymlink(destination) ||
+            !runCatching { destination.canonicalPath == entry.originalPath }.getOrDefault(false)
+        ) {
+            return SafeTrashRestoreResult(SafeTrashRestoreStatus.UNSAFE_DESTINATION)
+        }
 
         // A verified cache thumbnail may be restored to the exact original
         // cache subtree. Ordinary Android/media stays protected.
