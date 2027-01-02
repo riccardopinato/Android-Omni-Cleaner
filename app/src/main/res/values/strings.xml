@@ -69,10 +69,10 @@
     <string name="duplicates_summary">%1$d duplicate groups · up to %2$s recoverable</string>
     <string name="pro_title">Omni Cleaner Pro</string>
     <string name="pro_active">Premium active · no ad requests</string>
-    <string name="pro_free">Free mode · ads are requested only after privacy consent</string>
+    <string name="pro_free">Free mode · core cleaning tools available</string>
     <string name="pro_buy">Unlock Premium · %1$s</string>
     <string name="pro_price_unavailable">price from Google Play</string>
-    <string name="pro_model">One-time lifetime unlock · core cleaning stays Free · Premium adds Pro batch tools and removes all ad requests</string>
+    <string name="pro_model">One-time lifetime unlock, when available on Google Play · core cleaning stays Free · Premium adds Pro batch tools and disables ad loading</string>
     <string name="pro_checking_purchase">Checking Premium ownership with Google Play…</string>
     <string name="pro_purchase_pending">Purchase pending · Premium activates only after Google Play reports PURCHASED</string>
     <string name="pro_restore">Restore purchase</string>
@@ -202,11 +202,11 @@
     <string name="safe_trash_summary">%1$d items · %2$s</string>
     <string name="safe_trash_unrecognized">%1$d unrecognized or incomplete Trash items were retained for safety. They cannot be deleted automatically.</string>
     <string name="safe_trash_empty">Safe Trash is empty.</string>
-    <string name="safe_trash_restore_access">Re-enable Deep Cleaning to restore files to their original path. You can still empty the private trash.</string>
+    <string name="safe_trash_restore_access">Re-enable Deep Cleaning to restore files to their original path. You can still empty Safe Trash in shared storage.</string>
     <string name="safe_trash_purge_count_bytes">Items to permanently delete: %1$d · %2$s. This cannot be undone.</string>
     <string name="safe_trash_empty_permanently">Empty permanently</string>
     <string name="safe_trash_empty_confirm_title">Empty Safe Trash?</string>
-    <string name="safe_trash_empty_confirm_body">This permanently deletes the private copies. Only after emptying can these bytes be considered actually reclaimed.</string>
+    <string name="safe_trash_empty_confirm_body">This permanently deletes the recoverable copies in shared storage. Only after deletion can these bytes be considered actually reclaimed.</string>
     <string name="safe_trash_delete_permanently">Delete permanently</string>
     <string name="safe_trash_restored">Restored: %1$s</string>
     <string name="safe_trash_restore_destination_exists">Restore rejected: a file already exists at the original path.</string>
@@ -656,7 +656,7 @@
     <string name="legal_info_title">Data privacy &amp; support</string>
     <string name="legal_info_description">View a local data overview. EXIF Privacy is a separate photo tool.</string>
     <string name="legal_info_open">How Omni Cleaner handles data</string>
-    <string name="legal_info_data">Core storage, gallery, duplicate and EXIF analysis is local. Optional Deep Cleaning may request All files access. Safe Trash keeps recoverable copies in shared storage, potentially surviving uninstall, until restored or permanently emptied. The free app uses Google Mobile Ads and UMP; Premium uses Google Play Billing. SDK data flows and permissions require validation on the actual release bundle.</string>
+    <string name="legal_info_data">Storage, gallery, duplicate and EXIF analysis is local. Optional Deep Cleaning may request All files access. Safe Trash keeps recoverable copies in shared storage, which may survive uninstall. Other apps or storage resets may remove them. Regular Android app backup is disabled. EXIF copies go to the selected destination, which may be an external provider.\n\nThe app includes Google Mobile Ads and UMP; Google components may initialize at startup. The app may refresh privacy choices for Free users; ad loading depends on build configuration and ad eligibility.\n\nGoogle Play Billing checks product availability and ownership in both Free and Premium modes. SDK data flows still require validation on the actual release bundle. When the build disables ad loading, privacy choices may still be refreshed. The local Premium ownership record and verification time may be used for offline access for up to 30 days; that is a validity window, not automatic deletion.</string>
     <string name="legal_info_not_policy">Technical source overview only. Not a legally reviewed Privacy Policy or final Google Play Data safety declaration.</string>
     <string name="legal_support_action">Ask for support on GitHub</string>
     <string name="legal_support_note">GitHub Issues are public and might require sign-in. Do not post personal files, paths or sensitive information.</string>

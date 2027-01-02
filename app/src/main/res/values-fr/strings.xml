@@ -69,10 +69,10 @@
     <string name="duplicates_summary">%1$d groupes de doublons · jusqu’à %2$s récupérables</string>
     <string name="pro_title">Omni Cleaner Pro</string>
     <string name="pro_active">Premium actif · aucune requête publicitaire</string>
-    <string name="pro_free">Mode Free · les publicités ne sont demandées qu’après consentement</string>
+    <string name="pro_free">Mode Free · outils de nettoyage de base disponibles</string>
     <string name="pro_buy">Débloquer Premium · %1$s</string>
     <string name="pro_price_unavailable">prix fourni par Google Play</string>
-    <string name="pro_model">Déblocage à vie en un seul achat · le nettoyage de base reste Free · Premium ajoute les outils Pro par lot et supprime toute requête publicitaire</string>
+    <string name="pro_model">Déblocage à vie en un seul achat, selon disponibilité sur Google Play · le nettoyage de base reste Free · Premium ajoute les outils Pro par lot et désactive le chargement des annonces</string>
     <string name="pro_checking_purchase">Vérification de la propriété Premium avec Google Play…</string>
     <string name="pro_purchase_pending">Achat en attente · Premium s’active uniquement lorsque Google Play indique PURCHASED</string>
     <string name="pro_restore">Restaurer l’achat</string>
@@ -201,11 +201,11 @@
     <string name="safe_trash_summary">%1$d éléments · %2$s</string>
     <string name="safe_trash_unrecognized">%1$d éléments inconnus ou incomplets ont été conservés par sécurité. Ils ne seront pas supprimés automatiquement.</string>
     <string name="safe_trash_empty">La Corbeille sécurisée est vide.</string>
-    <string name="safe_trash_restore_access">Réactivez le Nettoyage approfondi pour restaurer les fichiers à leur emplacement d’origine. Vous pouvez tout de même vider la corbeille privée.</string>
+    <string name="safe_trash_restore_access">Réactivez le Nettoyage approfondi pour restaurer les fichiers à leur emplacement d’origine. Vous pouvez tout de même vider Safe Trash dans le stockage partagé.</string>
     <string name="safe_trash_purge_count_bytes">Éléments à supprimer définitivement : %1$d · %2$s. Cette action est irréversible.</string>
     <string name="safe_trash_empty_permanently">Vider définitivement</string>
     <string name="safe_trash_empty_confirm_title">Vider la Corbeille sécurisée ?</string>
-    <string name="safe_trash_empty_confirm_body">Cette action supprime définitivement les copies privées. Ce n’est qu’après vidage que ces octets peuvent être considérés comme réellement libérés.</string>
+    <string name="safe_trash_empty_confirm_body">Cette opération supprime définitivement les copies récupérables du stockage partagé. Ces octets ne peuvent être considérés comme réellement libérés qu’après suppression.</string>
     <string name="safe_trash_delete_permanently">Supprimer définitivement</string>
     <string name="safe_trash_restored">Restauré : %1$s</string>
     <string name="safe_trash_restore_destination_exists">Restauration refusée : un fichier existe déjà à l’emplacement d’origine.</string>
@@ -653,7 +653,7 @@
     <string name="legal_info_title">Confidentialité et assistance</string>
     <string name="legal_info_description">Consultez le résumé local des données. Confidentialité EXIF est un outil photo distinct.</string>
     <string name="legal_info_open">Utilisation des données</string>
-    <string name="legal_info_data">L\'analyse du stockage, de la galerie, des doublons et des EXIF est locale. Deep Cleaning peut demander facultativement l\'accès à tous les fichiers. Safe Trash conserve des copies récupérables en stockage partagé, même après désinstallation, jusqu\'à restauration ou suppression. La version gratuite utilise Google Ads et UMP ; Premium utilise Google Play Billing. Les SDK et autorisations doivent être vérifiés sur le bundle final.</string>
+    <string name="legal_info_data">L’analyse du stockage, de la galerie, des doublons et des EXIF est locale. Le Nettoyage approfondi peut demander facultativement l’accès à tous les fichiers. Safe Trash conserve des copies récupérables en stockage partagé, qui peuvent subsister après désinstallation. D’autres applications ou une réinitialisation peuvent les supprimer. La sauvegarde Android normale de l’application est désactivée. Les copies EXIF vont vers la destination choisie, qui peut appartenir à un fournisseur externe.\n\nL’application inclut Google Mobile Ads et UMP ; leurs composants peuvent s’initialiser au démarrage. L’application peut actualiser les choix de confidentialité des utilisateurs Free ; le chargement des annonces dépend de la configuration de la compilation et de l’éligibilité publicitaire.\n\nGoogle Play Billing vérifie la disponibilité du produit et les droits d’achat en modes Free et Premium. Les flux de données des SDK restent à vérifier sur le bundle final. Même si la compilation désactive le chargement des annonces, les choix de confidentialité peuvent être actualisés. Le droit Premium et la date de vérification stockés localement peuvent servir hors ligne jusqu’à 30 jours : c’est une durée de validité, pas une suppression automatique.</string>
     <string name="legal_info_not_policy">Résumé technique uniquement, ni politique juridique définitive ni déclaration Data safety Google Play.</string>
     <string name="legal_support_action">Demander de l\'aide sur GitHub</string>
     <string name="legal_support_note">Les demandes GitHub sont publiques et peuvent nécessiter un compte. Ne partagez pas de fichiers, chemins ou données privées.</string>

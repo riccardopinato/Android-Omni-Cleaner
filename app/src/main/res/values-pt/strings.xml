@@ -69,10 +69,10 @@
     <string name="duplicates_summary">%1$d grupos duplicados · até %2$s recuperáveis</string>
     <string name="pro_title">Omni Cleaner Pro</string>
     <string name="pro_active">Premium ativo · sem pedidos de anúncios</string>
-    <string name="pro_free">Modo Free · os anúncios só são pedidos após consentimento de privacidade</string>
+    <string name="pro_free">Modo Free · ferramentas básicas de limpeza disponíveis</string>
     <string name="pro_buy">Desbloquear Premium · %1$s</string>
     <string name="pro_price_unavailable">preço do Google Play</string>
-    <string name="pro_model">Desbloqueio vitalício com pagamento único · a limpeza principal continua Free · Premium adiciona ferramentas Pro em lote e remove todos os pedidos de anúncios</string>
+    <string name="pro_model">Desbloqueio vitalício com pagamento único, quando disponível no Google Play · a limpeza principal continua Free · Premium adiciona ferramentas Pro em lote e desativa o carregamento de anúncios</string>
     <string name="pro_checking_purchase">A verificar a propriedade Premium com o Google Play…</string>
     <string name="pro_purchase_pending">Compra pendente · Premium só é ativado quando o Google Play indicar PURCHASED</string>
     <string name="pro_restore">Restaurar compra</string>
@@ -201,11 +201,11 @@
     <string name="safe_trash_summary">%1$d itens · %2$s</string>
     <string name="safe_trash_unrecognized">%1$d itens desconhecidos ou incompletos foram preservados por segurança. Não serão eliminados automaticamente.</string>
     <string name="safe_trash_empty">A Lixeira segura está vazia.</string>
-    <string name="safe_trash_restore_access">Reative a Limpeza profunda para restaurar ficheiros no caminho original. Ainda pode esvaziar a lixeira privada.</string>
+    <string name="safe_trash_restore_access">Reative a Limpeza profunda para restaurar ficheiros no caminho original. Ainda pode esvaziar Safe Trash no armazenamento partilhado.</string>
     <string name="safe_trash_purge_count_bytes">Itens a eliminar definitivamente: %1$d · %2$s. Esta ação não pode ser anulada.</string>
     <string name="safe_trash_empty_permanently">Esvaziar permanentemente</string>
     <string name="safe_trash_empty_confirm_title">Esvaziar a Lixeira segura?</string>
-    <string name="safe_trash_empty_confirm_body">Esta ação elimina permanentemente as cópias privadas. Só depois de esvaziar estes bytes podem ser considerados efetivamente libertados.</string>
+    <string name="safe_trash_empty_confirm_body">Esta operação elimina definitivamente as cópias recuperáveis no armazenamento partilhado. Só após a eliminação estes bytes podem ser considerados efetivamente libertados.</string>
     <string name="safe_trash_delete_permanently">Eliminar permanentemente</string>
     <string name="safe_trash_restored">Restaurado: %1$s</string>
     <string name="safe_trash_restore_destination_exists">Restauro rejeitado: já existe um ficheiro no caminho original.</string>
@@ -653,7 +653,7 @@
     <string name="legal_info_title">Privacidade e suporte</string>
     <string name="legal_info_description">Consulte o resumo local de dados. Privacidade EXIF é uma ferramenta de fotos separada.</string>
     <string name="legal_info_open">Como o Omni Cleaner usa os dados</string>
-    <string name="legal_info_data">A análise de armazenamento, galeria, duplicados e EXIF é local. Deep Cleaning pode pedir opcionalmente acesso a todos os arquivos. Safe Trash mantém cópias recuperáveis no armazenamento compartilhado, mesmo após desinstalar, até restaurar ou excluir. O app gratuito usa Google Mobile Ads e UMP; Premium usa Google Play Billing. SDKs e permissões devem ser verificados no pacote de release.</string>
+    <string name="legal_info_data">A análise do armazenamento, galeria, duplicados e EXIF é local. A Limpeza profunda pode pedir opcionalmente acesso a todos os ficheiros. Safe Trash guarda cópias recuperáveis no armazenamento partilhado, que podem permanecer após a desinstalação. Outras aplicações ou uma reposição podem eliminá-las. A cópia de segurança normal do Android está desativada. As cópias EXIF vão para o destino escolhido, que pode pertencer a um fornecedor externo.\n\nA aplicação inclui Google Mobile Ads e UMP; os seus componentes podem inicializar no arranque. A aplicação pode atualizar as opções de privacidade dos utilizadores Free; o carregamento de anúncios depende da configuração da compilação e da elegibilidade publicitária.\n\nGoogle Play Billing verifica a disponibilidade do produto e os direitos de compra nos modos Free e Premium. Os fluxos de dados dos SDK ainda têm de ser verificados no pacote final. Mesmo quando a compilação desativa o carregamento de anúncios, as opções de privacidade podem ser atualizadas. O direito Premium e a data de verificação guardados localmente podem ser usados offline até 30 dias: é um prazo de validade, não de eliminação automática.</string>
     <string name="legal_info_not_policy">Apenas resumo técnico, não a Política de Privacidade legal final nem declaração Data safety do Google Play.</string>
     <string name="legal_support_action">Pedir suporte no GitHub</string>
     <string name="legal_support_note">GitHub Issues são públicos e podem exigir conta. Não compartilhe arquivos, caminhos ou dados pessoais.</string>
