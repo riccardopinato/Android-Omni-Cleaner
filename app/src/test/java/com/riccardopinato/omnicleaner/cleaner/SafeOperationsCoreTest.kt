@@ -64,6 +64,42 @@ class SafeOperationsCoreTest {
     }
 
     @Test
+    fun danglingJournalLeafCannotMasqueradeAsFreshDirectory() {
+        val root = createTempDirectory("omni-dangling-journal-").toFile()
+        try {
+            val target = root.resolve("missing")
+            val alias = root.resolve("untrusted-journal-link")
+            java.nio.file.Files.createSymbolicLink(alias.toPath(), target.toPath())
+            val journal = SafeOperationsJournal(alias)
+            assertFalse(journal.integrityHealthy())
+            assertNull(journal.begin("LOCAL_SAFE_TRASH", sampleSha))
+            assertTrue(java.nio.file.Files.isSymbolicLink(alias.toPath()))
+            assertFalse(target.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun danglingOrMissingParentCannotAdmitFreshJournal() {
+        val root = createTempDirectory("omni-journal-parent-").toFile()
+        try {
+            val missing = root.resolve("missing-parent")
+            val alias = root.resolve("dangling-parent")
+            java.nio.file.Files.createSymbolicLink(alias.toPath(), missing.toPath())
+            for (parent in listOf(alias, missing)) {
+                val journal = SafeOperationsJournal(parent.resolve("journal"))
+                assertFalse(journal.integrityHealthy())
+                assertNull(journal.begin("LOCAL_SAFE_TRASH", sampleSha))
+            }
+            assertTrue(java.nio.file.Files.isSymbolicLink(alias.toPath()))
+            assertFalse(missing.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun corruptedOrInterruptedJournalBlocksAnyNewMutation() {
         val root = createTempDirectory("omni-corrupt-journal-").toFile()
         try {

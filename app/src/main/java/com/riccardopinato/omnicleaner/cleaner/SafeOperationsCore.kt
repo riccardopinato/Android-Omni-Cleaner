@@ -56,8 +56,13 @@ class SafeOperationsJournal(private val directory: File) {
      */
     private fun isOrdinaryLeaf(file: File): Boolean = runCatching {
         val absolute = file.absoluteFile
-        val parent = absolute.parentFile?.canonicalFile ?: return@runCatching false
-        file.canonicalFile == File(parent, absolute.name).absoluteFile
+        val parentFile = absolute.parentFile ?: return@runCatching false
+        // Every production journal is beneath a prepared app-private or
+        // Safe Trash parent; dangling/missing parents are not a fresh ledger.
+        if (!parentFile.isDirectory) return@runCatching false
+        val parent = parentFile.canonicalFile
+        file.canonicalFile == File(parent, absolute.name).absoluteFile &&
+            PathSafety.ordinaryOrAbsentLeaf(absolute)
     }.getOrDefault(false)
 
     private fun durableWrite(record: SafeOperationRecord): Boolean {
@@ -66,7 +71,7 @@ class SafeOperationsJournal(private val directory: File) {
             !isOrdinaryLeaf(directory)
         ) return false
         val destination = File(directory, "${record.id}-${record.sequence}.record")
-        if (destination.exists()) return false
+        if (destination.exists() || !isOrdinaryLeaf(destination)) return false
         val staging = File(directory, ".${record.id}-${record.sequence}-${UUID.randomUUID()}.tmp")
         return try {
             val p = Properties().apply {
@@ -123,8 +128,10 @@ class SafeOperationsJournal(private val directory: File) {
      * mutation. A missing directory is a fresh journal, not corruption.
      */
     fun integrityHealthy(): Boolean {
+        // A dangling symlink must not masquerade as a missing fresh journal.
+        if (!isOrdinaryLeaf(directory)) return false
         if (!directory.exists()) return true
-        if (!directory.isDirectory || !isOrdinaryLeaf(directory)) return false
+        if (!directory.isDirectory) return false
         val files = directory.listFiles() ?: return false
         return files.all { file ->
             file.isFile && file.name.endsWith(".record") && decode(file) != null

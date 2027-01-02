@@ -48,7 +48,8 @@ class CleanupSelectionTest {
             val protection = CleanupSelection.protectDuplicates(listOf(group))
 
             assertEquals(setOf(oldest.canonicalFile), protection.keepers.map { it.canonicalFile }.toSet())
-            assertEquals(oldest.canonicalFile, protection.guardians[newest.canonicalPath]?.canonicalFile)
+            val key = newest.canonicalPath.replace('\\', '/').trimEnd('/')
+            assertEquals(oldest.canonicalFile, protection.guardians[key]?.canonicalFile)
         } finally {
             root.deleteRecursively()
         }
